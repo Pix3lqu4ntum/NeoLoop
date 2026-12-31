@@ -3,12 +3,14 @@
 
 use slotmap::{Key, SlotMap};
 
-use crate::{Attribute, AttributeId, Entity, EntityId, Model};
+use crate::{Association, AssociationId, Attribute, AttributeId, Entity, EntityId, Model};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CommandError {
     #[error("the entity does not exist")]
     UnknownEntity,
+    #[error("the attribute does not exist")]
+    UnknownAttribute,
 }
 
 /// A reversible mutation, run through [`Editor::execute`].
@@ -215,10 +217,149 @@ impl Command for AddAttribute {
     }
 }
 
+/// Remove an entity, its attributes, and the associations referencing it along
+/// with their attributes.
+pub struct RemoveEntity {
+    id: EntityId,
+    removed: Option<RemovedEntity>,
+}
+
+struct RemovedEntity {
+    entity: Entity,
+    associations: Vec<(AssociationId, Association)>,
+    attributes: Vec<(AttributeId, Attribute)>,
+}
+
+impl RemoveEntity {
+    pub fn new(id: EntityId) -> Self {
+        Self { id, removed: None }
+    }
+}
+
+impl Command for RemoveEntity {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        let entity = model
+            .entities
+            .detach(self.id)
+            .ok_or(CommandError::UnknownEntity)?;
+
+        let referencing: Vec<AssociationId> = model
+            .associations
+            .iter()
+            .filter(|(_, association)| association.legs.iter().any(|leg| leg.entity_id == self.id))
+            .map(|(id, _)| id)
+            .collect();
+        let associations: Vec<(AssociationId, Association)> = referencing
+            .into_iter()
+            .filter_map(|id| Some((id, model.associations.detach(id)?)))
+            .collect();
+
+        let attributes = entity
+            .attributes
+            .iter()
+            .chain(associations.iter().flat_map(|(_, a)| &a.attributes))
+            .filter_map(|&id| Some((id, model.attributes.detach(id)?)))
+            .collect();
+
+        self.removed = Some(RemovedEntity {
+            entity,
+            associations,
+            attributes,
+        });
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        let removed = self.removed.take().expect("the command was applied");
+        model.entities.reattach(self.id, removed.entity);
+        for (id, association) in removed.associations {
+            model.associations.reattach(id, association);
+        }
+        for (id, attribute) in removed.attributes {
+            model.attributes.reattach(id, attribute);
+        }
+    }
+}
+
+/// Remove an attribute and detach it from whatever lists it.
+pub struct RemoveAttribute {
+    id: AttributeId,
+    removed: Option<RemovedAttribute>,
+}
+
+struct RemovedAttribute {
+    attribute: Attribute,
+    /// Where the ID was listed, to restore the order.
+    in_entities: Vec<(EntityId, usize)>,
+    in_associations: Vec<(AssociationId, usize)>,
+}
+
+impl RemoveAttribute {
+    pub fn new(id: AttributeId) -> Self {
+        Self { id, removed: None }
+    }
+}
+
+/// Remove `id` from the list and return the positions it had, in order.
+fn take_positions(list: &mut Vec<AttributeId>, id: AttributeId) -> Vec<usize> {
+    let positions = list
+        .iter()
+        .enumerate()
+        .filter(|(_, listed)| **listed == id)
+        .map(|(position, _)| position)
+        .collect();
+    list.retain(|listed| *listed != id);
+    positions
+}
+
+impl Command for RemoveAttribute {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        let attribute = model
+            .attributes
+            .detach(self.id)
+            .ok_or(CommandError::UnknownAttribute)?;
+
+        let mut in_entities = Vec::new();
+        for (owner, entity) in &mut model.entities {
+            let positions = take_positions(&mut entity.attributes, self.id);
+            in_entities.extend(positions.into_iter().map(|position| (owner, position)));
+        }
+        let mut in_associations = Vec::new();
+        for (owner, association) in &mut model.associations {
+            let positions = take_positions(&mut association.attributes, self.id);
+            in_associations.extend(positions.into_iter().map(|position| (owner, position)));
+        }
+
+        self.removed = Some(RemovedAttribute {
+            attribute,
+            in_entities,
+            in_associations,
+        });
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        let removed = self.removed.take().expect("the command was applied");
+        model.attributes.reattach(self.id, removed.attribute);
+        for (owner, position) in removed.in_entities {
+            model.entities[owner].attributes.insert(position, self.id);
+        }
+        for (owner, position) in removed.in_associations {
+            model.associations[owner]
+                .attributes
+                .insert(position, self.id);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DataType;
+    use crate::{Cardinality, DataType, Leg};
 
     fn attribute(name: &str) -> Attribute {
         Attribute {
@@ -296,5 +437,90 @@ mod tests {
 
         let json = editor.model().to_json().expect("valid model");
         assert_eq!(&Model::from_json(&json).expect("loadable"), editor.model());
+    }
+
+    /// Two entities linked by an association that carries an attribute.
+    fn linked_model() -> (Model, EntityId, AssociationId) {
+        let mut model = Model::new();
+        let order = model.add_entity("Order");
+        let product = model.add_entity("Product");
+        for name in ["first", "second", "third"] {
+            model.add_attribute(order, attribute(name));
+        }
+        let quantity = model.attributes.insert(attribute("quantity"));
+        let leg = |entity_id| Leg {
+            entity_id,
+            cardinality: Cardinality::ZeroMany,
+            role: None,
+            forced_pk_side: None,
+        };
+        let association = model.add_association(Association {
+            name: "Contains".into(),
+            logic_name: "contains".into(),
+            attributes: vec![quantity],
+            legs: vec![leg(order), leg(product)],
+            comment: String::new(),
+            identification: None,
+        });
+        (model, order, association)
+    }
+
+    /// Run a command on a fresh copy of `linked_model`, then check that undo
+    /// restores it and that redo gives the same result again.
+    fn assert_reversible<C: Command<Output = ()> + 'static>(command: C) -> Editor {
+        let mut editor = Editor::new(linked_model().0);
+        editor.execute(command).unwrap();
+        let after = editor.model().to_json().expect("no dangling reference");
+
+        assert!(editor.undo());
+        assert_eq!(editor.model(), &linked_model().0);
+        assert!(editor.redo());
+        assert_eq!(editor.model().to_json().expect("valid model"), after);
+        editor
+    }
+
+    #[test]
+    fn removing_an_entity_cascades_and_is_reversible() {
+        let (_, order, _) = linked_model();
+
+        let editor = assert_reversible(RemoveEntity::new(order));
+
+        assert_eq!(editor.model().entities.len(), 1);
+        assert!(editor.model().associations.is_empty());
+        assert!(editor.model().attributes.is_empty());
+    }
+
+    #[test]
+    fn removing_an_attribute_is_reversible_and_keeps_the_order() {
+        let (model, order, association) = linked_model();
+        let middle = model.entities[order].attributes[1];
+        let quantity = model.associations[association].attributes[0];
+
+        let editor = assert_reversible(RemoveAttribute::new(middle));
+        assert_eq!(editor.model().entities[order].attributes.len(), 2);
+
+        let editor = assert_reversible(RemoveAttribute::new(quantity));
+        assert!(
+            editor.model().associations[association]
+                .attributes
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn removals_of_missing_objects_fail() {
+        let (model, order, association) = linked_model();
+        let quantity = model.associations[association].attributes[0];
+        let mut editor = Editor::new(model);
+        editor.execute(RemoveEntity::new(order)).unwrap();
+
+        assert_eq!(
+            editor.execute(RemoveEntity::new(order)),
+            Err(CommandError::UnknownEntity)
+        );
+        assert_eq!(
+            editor.execute(RemoveAttribute::new(quantity)),
+            Err(CommandError::UnknownAttribute)
+        );
     }
 }

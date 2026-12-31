@@ -39,15 +39,22 @@ impl Model {
     }
 
     /// Remove an entity and everything that depends on it: the attributes it
-    /// owns and any association that references it through a leg. Returns the
-    /// entity if it existed.
+    /// owns and any association that references it through a leg, along with
+    /// that association's attributes. Returns the entity if it existed.
     pub fn remove_entity(&mut self, id: EntityId) -> Option<Entity> {
         let entity = self.entities.remove(id)?;
         for attribute_id in &entity.attributes {
             self.attributes.remove(*attribute_id);
         }
-        self.associations
-            .retain(|_, association| association.legs.iter().all(|leg| leg.entity_id != id));
+        self.associations.retain(|_, association| {
+            let kept = association.legs.iter().all(|leg| leg.entity_id != id);
+            if !kept {
+                for attribute_id in &association.attributes {
+                    self.attributes.remove(*attribute_id);
+                }
+            }
+            kept
+        });
         Some(entity)
     }
 
