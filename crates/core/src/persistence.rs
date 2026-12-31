@@ -1,6 +1,12 @@
 //! Versioned JSON file format, described in `docs/adr/0001-json-file-format.md`.
 
-use std::{collections::HashSet, fs, io, path::Path};
+use std::{
+    collections::HashSet,
+    fs,
+    io::{self, Write},
+    path::Path,
+    sync::atomic::{AtomicU32, Ordering},
+};
 
 use serde::{Deserialize, Serialize};
 
@@ -64,9 +70,10 @@ impl Model {
         Ok(model)
     }
 
-    /// Write the model to `path`, replacing any existing file.
+    /// Write the model to `path`, replacing any existing file. The previous
+    /// content is kept if the writing fails.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), PersistenceError> {
-        Ok(fs::write(path, self.to_json()?)?)
+        Ok(replace_file(path.as_ref(), self.to_json()?.as_bytes())?)
     }
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self, PersistenceError> {
@@ -119,6 +126,40 @@ impl Model {
         }
         Ok(())
     }
+}
+
+/// Write a temporary file next to the target, then rename it over the target.
+fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {
+    // A link must keep pointing to the file being written.
+    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let permissions = match fs::metadata(&target) {
+        Ok(metadata) if metadata.permissions().readonly() => {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(metadata) => Some(metadata.permissions()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let temporary = target.with_file_name(format!(
+        ".neoloop-{}-{}.tmp",
+        std::process::id(),
+        COUNT.fetch_add(1, Ordering::Relaxed)
+    ));
+    // Never overwrite a file that is already there.
+    let mut file = fs::File::create_new(&temporary)?;
+    let written = file
+        .write_all(content)
+        .and_then(|()| permissions.map_or(Ok(()), |p| file.set_permissions(p)))
+        .and_then(|()| file.sync_all());
+    drop(file);
+    let renamed = written.and_then(|()| fs::rename(&temporary, &target));
+    if renamed.is_err() {
+        // Reporting the first error matters more than a leftover file.
+        let _ = fs::remove_file(&temporary);
+    }
+    renamed
 }
 
 #[cfg(test)]
@@ -355,5 +396,37 @@ mod tests {
         }
         let loaded = Model::from_json(&old.to_string()).expect("loadable");
         assert_eq!(loaded.entities[id].position, Default::default());
+    }
+
+    #[test]
+    fn saving_replaces_the_file_and_leaves_no_temporary_one() {
+        let directory = std::env::temp_dir().join(format!("neoloop-save-{}", std::process::id()));
+        fs::create_dir(&directory).expect("a new temporary directory");
+        let path = directory.join("a.neoloop.json");
+        let mut model = Model::new();
+        model.save(&path).expect("created");
+        model.add_entity("Customer");
+        model.save(&path).expect("replaced");
+
+        let loaded = Model::load(&path).expect("loadable");
+        let files = fs::read_dir(&directory).expect("readable").count();
+        fs::remove_dir_all(&directory).expect("removable");
+        assert_eq!(loaded.entities.len(), 1);
+        assert_eq!(files, 1);
+    }
+
+    #[test]
+    fn a_failed_save_keeps_the_previous_file() {
+        let directory = std::env::temp_dir().join(format!("neoloop-kept-{}", std::process::id()));
+        fs::create_dir(&directory).expect("a new temporary directory");
+        let path = directory.join("a.neoloop.json");
+        fs::write(&path, "previous").expect("written");
+
+        let result = model_with_leg_to_removed_entity().save(&path);
+
+        let content = fs::read_to_string(&path).expect("readable");
+        fs::remove_dir_all(&directory).expect("removable");
+        assert!(result.is_err());
+        assert_eq!(content, "previous");
     }
 }

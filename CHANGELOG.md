@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `gui`: new, open, save and save as, with a question before unsaved changes are lost, on quit included.
+- `core`: a failed save keeps the previous file.
+
 ## v0.0.9 - It. 9: Attributes
 
 - `gui`: add, rename, delete and reorder attributes, set their type, parameters and nullable and unique options, with undo and redo.

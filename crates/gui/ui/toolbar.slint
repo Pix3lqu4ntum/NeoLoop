@@ -30,6 +30,10 @@ export component Ribbon inherits Rectangle {
     callback undo;
     callback redo;
     callback delete-selected;
+    callback new-document;
+    callback open-document;
+    callback save-document;
+    callback save-document-as;
 
     height: 102px;
     background: Theme.surface;
@@ -68,9 +72,10 @@ export component Ribbon inherits Rectangle {
                 title: "Fichier";
                 HorizontalLayout {
                     spacing: 2px;
-                    ToolButton { label: "Nouveau"; icon: @image-url("icons/new.svg"); available: false; hovered-hint <=> root.hint; }
-                    ToolButton { label: "Ouvrir"; icon: @image-url("icons/open.svg"); available: false; hovered-hint <=> root.hint; }
-                    ToolButton { label: "Enregistrer"; icon: @image-url("icons/save.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Nouveau"; icon: @image-url("icons/new.svg"); hint: "Nouveau modèle (Cmd/Ctrl N)"; hovered-hint <=> root.hint; clicked => { root.new-document(); } }
+                    ToolButton { label: "Ouvrir"; icon: @image-url("icons/open.svg"); hint: "Ouvrir un modèle (Cmd/Ctrl O)"; hovered-hint <=> root.hint; clicked => { root.open-document(); } }
+                    ToolButton { label: "Enregistrer"; icon: @image-url("icons/save.svg"); hint: "Enregistrer (Cmd/Ctrl S)"; hovered-hint <=> root.hint; clicked => { root.save-document(); } }
+                    ToolButton { label: "Enregistrer sous"; icon: @image-url("icons/save.svg"); hint: "Enregistrer sous (Cmd/Ctrl Maj S)"; hovered-hint <=> root.hint; clicked => { root.save-document-as(); } }
                     ToolButton { label: "Exporter"; icon: @image-url("icons/export-image.svg"); available: false; hovered-hint <=> root.hint; }
                     ToolButton { label: "Imprimer"; icon: @image-url("icons/print.svg"); available: false; hovered-hint <=> root.hint; }
                 }

@@ -3,8 +3,8 @@
 
 use neoloop_core::{
     AddAttribute, AddEntity, Attribute, AttributeId, Command, CommandError, DataType, Editor,
-    EntityId, IntegerWidth, MoveAttribute, MoveEntity, Position, RemoveAttribute, RemoveEntity,
-    RenameEntity, TextProperties, UpdateAttribute,
+    EntityId, IntegerWidth, Model, MoveAttribute, MoveEntity, Position, RemoveAttribute,
+    RemoveEntity, RenameEntity, TextProperties, UpdateAttribute,
 };
 
 /// The types that can be chosen, under the names Looping users know.
@@ -155,6 +155,8 @@ pub struct Controller {
     /// renamed or removed entity does not give its number to the next one.
     last_number: u32,
     last_attribute_number: u32,
+    /// The revision of the model that the file holds.
+    saved: u64,
 }
 
 /// Screen coordinates are floats, the model keeps integers.
@@ -166,6 +168,27 @@ fn position(x: f32, y: f32) -> Position {
 }
 
 impl Controller {
+    /// Start over on another model, saved as it is, with an empty history.
+    pub fn open(&mut self, model: Model) {
+        *self = Self {
+            editor: Editor::new(model),
+            stamp: self.stamp + 1,
+            ..Self::default()
+        };
+    }
+
+    pub fn model(&self) -> &Model {
+        self.editor.model()
+    }
+
+    pub fn is_modified(&self) -> bool {
+        self.editor.revision() != self.saved
+    }
+
+    pub fn mark_saved(&mut self) {
+        self.saved = self.editor.revision();
+    }
+
     /// The window refers to entities by their rank in this order.
     fn ids(&self) -> Vec<EntityId> {
         self.editor.model().entities.keys().collect()
