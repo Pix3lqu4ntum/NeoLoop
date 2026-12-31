@@ -3,6 +3,11 @@ name = "gui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "Merise data modeler: MCD, MLD and PostgreSQL script"
+
+[[bin]]
+name = "neoloop"
+path = "src/main.rs"
 
 [dependencies]
 neoloop-core = { version = "0.1.0", path = "../core" }
@@ -17,3 +22,42 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [build-dependencies]
 slint-build = "1.19.1"
+
+# Read by `cargo packager`, see .github/workflows/release.yml.
+[package.metadata.packager]
+product-name = "NeoLoop"
+identifier = "io.github.pix3lqu4ntum.neoloop"
+authors = ["NeoLoop contributors"]
+homepage = "https://github.com/Pix3lqu4ntum/NeoLoop"
+category = "DeveloperTool"
+# The notices are written by scripts/third_party_notices.py before packaging.
+resources = [
+    { src = "../../LICENSE", target = "LICENSE" },
+    { src = "../../target/notices/THIRD-PARTY-NOTICES.txt", target = "THIRD-PARTY-NOTICES.txt" },
+    { src = "../../target/notices/RUST-STANDARD-LIBRARY.html", target = "RUST-STANDARD-LIBRARY.html" },
+]
+out-dir = "../../target/packages"
+binaries = [{ path = "neoloop", main = true }]
+
+[package.metadata.packager.macos]
+minimum-system-version = "11.0"
+# Ad-hoc signature, not a certificate. Without any, Apple Silicon reports a
+# downloaded application as damaged.
+signing-identity = "-"
+
+[package.metadata.packager.deb]
+depends = [
+    "libfontconfig1",
+    "libgl1",
+    "libegl1",
+    "libxkbcommon0",
+    "libxkbcommon-x11-0",
+    "libx11-6",
+    "libx11-xcb1",
+    "libxcb1",
+    "libxcursor1",
+    "libxi6",
+    "libwayland-client0",
+    "libwayland-cursor0",
+    "libwayland-egl1",
+]

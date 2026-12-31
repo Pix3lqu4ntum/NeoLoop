@@ -1,3 +1,6 @@
+// A released Windows build opens no console next to the window.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod associations_view;
 mod controller;
 mod documents;

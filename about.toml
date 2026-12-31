@@ -1,0 +1,58 @@
+# Licences accepted in dependencies, read by scripts/third_party_notices.py.
+# A licence missing here fails the package build: check that it is permissive
+# and GPL-compatible before adding it.
+accepted = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "BSL-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+]
+# The platforms of the downloads.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+]
+ignore-dev-dependencies = true
+
+# GPL is accepted for NeoLoop itself and for Slint only.
+[gui]
+accepted = ["GPL-3.0-or-later"]
+[layout]
+accepted = ["GPL-3.0-or-later"]
+[mcp]
+accepted = ["GPL-3.0-or-later"]
+[neoloop-core]
+accepted = ["GPL-3.0-or-later"]
+[sqlgen]
+accepted = ["GPL-3.0-or-later"]
+[transform]
+accepted = ["GPL-3.0-or-later"]
+[slint]
+accepted = ["GPL-3.0-only"]
+[slint-build]
+accepted = ["GPL-3.0-only"]
+[slint-macros]
+accepted = ["GPL-3.0-only"]
+[i-slint-backend-selector]
+accepted = ["GPL-3.0-only"]
+[i-slint-backend-winit]
+accepted = ["GPL-3.0-only"]
+[i-slint-common]
+accepted = ["GPL-3.0-only"]
+[i-slint-compiler]
+accepted = ["GPL-3.0-only"]
+[i-slint-core]
+accepted = ["GPL-3.0-only"]
+[i-slint-core-macros]
+accepted = ["GPL-3.0-only"]
+[i-slint-renderer-femtovg]
+accepted = ["GPL-3.0-only"]
+[i-slint-renderer-software]
+accepted = ["GPL-3.0-only"]
