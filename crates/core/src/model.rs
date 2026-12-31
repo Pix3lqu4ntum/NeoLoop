@@ -173,6 +173,7 @@ mod tests {
                 },
             ],
             comment: String::new(),
+            position: Default::default(),
             identification: None,
         }
     }
@@ -318,6 +319,7 @@ mod tests {
                     forced_pk_side: None,
                 }],
                 comment: String::new(),
+                position: Default::default(),
                 identification: None,
             });
             // Confirm the variant round-trips through the model unchanged.

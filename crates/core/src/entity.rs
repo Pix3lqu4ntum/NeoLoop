@@ -1,4 +1,4 @@
-use crate::AttributeId;
+use crate::{AttributeId, Position};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -8,6 +8,8 @@ pub struct Entity {
     pub attributes: Vec<AttributeId>,
     pub comment: String,
     pub is_fictitious: bool,
+    #[serde(default)]
+    pub position: Position,
 }
 
 impl Entity {
@@ -19,6 +21,7 @@ impl Entity {
             attributes: Vec::new(),
             comment: String::new(),
             is_fictitious: false,
+            position: Position::default(),
         }
     }
 }
@@ -146,6 +149,7 @@ mod tests {
             attributes: vec![id_a, id_b],
             comment: String::new(),
             is_fictitious: false,
+            position: Default::default(),
         };
 
         // Order must be preserved — this is what the GUI will rely on

@@ -1,4 +1,4 @@
-use crate::{AttributeId, EntityId};
+use crate::{AttributeId, EntityId, Position};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -12,6 +12,8 @@ pub struct Association {
     /// relative). `weak_entity` designates which of the legs' entities is
     /// the dependent (weak) side. `None` means a regular association.
     pub identification: Option<Identification>,
+    #[serde(default)]
+    pub position: Position,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -75,6 +77,7 @@ mod tests {
                 },
             ],
             comment: String::new(),
+            position: Default::default(),
             identification: None,
         };
 
@@ -104,6 +107,7 @@ mod tests {
                 },
             ],
             comment: String::new(),
+            position: Default::default(),
             identification: Some(Identification {
                 weak_entity: dependent,
             }),
@@ -140,6 +144,7 @@ mod tests {
                 },
             ],
             comment: String::new(),
+            position: Default::default(),
             identification: None,
         };
 
