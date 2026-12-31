@@ -1,13 +1,8 @@
 //! Where the legs of an association are drawn, in model units.
 
-/// The step of the grid, as drawn in `canvas.slint`.
-pub const GRID: f32 = 40.0;
-
-/// Sizes of the cards, as drawn in `canvas.slint`. The widths are minimums.
-pub const ENTITY_WIDTH: f32 = 200.0;
-pub const ASSOCIATION_WIDTH: f32 = 140.0;
-/// Height of a card without attributes.
-pub const CARD_HEIGHT: f32 = 44.0;
+/// Sizes shared with the automatic layout, as drawn in `canvas.slint`. The
+/// widths are minimums.
+pub use layout::{ASSOCIATION_WIDTH, CARD_HEIGHT, ENTITY_WIDTH, GRID};
 
 /// Distance of the bend of a leg from the straight line.
 const BEND: f32 = 40.0;

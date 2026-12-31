@@ -57,6 +57,8 @@ fn entity_view(entity: &EntityData) -> EntityView {
         x: entity.position.x as f32,
         y: entity.position.y as f32,
         width: entity.width,
+        from_x: entity.position.x as f32,
+        from_y: entity.position.y as f32,
         attributes: ModelRc::new(VecModel::from(attributes)),
         warnings: warnings_model(&entity.warnings),
     }
@@ -113,6 +115,7 @@ impl View {
         }
         self.shown = entities;
         self.associations.refresh(window, controller);
+        self.fit_extent(window);
         window.set_stamp(controller.stamp());
         window.set_message(controller.message().into());
 
@@ -121,6 +124,40 @@ impl View {
         window.set_can_redo(controller.can_redo());
         window.set_modified(controller.is_modified());
         documents::refresh(window, controller);
+    }
+
+    /// The drawing area grows with the diagram, so that all of it can be
+    /// scrolled to.
+    fn fit_extent(&self, window: &MainWindow) {
+        let cards = self.shown.iter().map(|e| (e.position, e.width));
+        let cards = cards.chain(self.associations.cards());
+        let (right, bottom) = cards.fold((0.0_f32, 0.0_f32), |(right, bottom), (at, width)| {
+            (right.max(at.x as f32 + width), bottom.max(at.y as f32))
+        });
+        // Room beyond the last card, its height included.
+        window.set_extent_x((right + 400.0).max(2400.0));
+        window.set_extent_y((bottom + 600.0).max(1600.0));
+    }
+
+    /// Organise the diagram, and let the cards glide from where they were.
+    fn auto_layout(&mut self, window: &MainWindow, controller: &mut Controller) {
+        let entities: Vec<_> = self.shown.iter().map(|e| e.position).collect();
+        let associations: Vec<_> = self.associations.cards().map(|(at, _)| at).collect();
+        let revision = controller.revision();
+        controller.auto_layout();
+        self.refresh(window, controller);
+        if controller.revision() == revision {
+            return;
+        }
+        for (index, from) in entities.into_iter().enumerate() {
+            if let Some(mut row) = self.rows.row_data(index) {
+                (row.from_x, row.from_y) = (from.x as f32, from.y as f32);
+                self.rows.set_row_data(index, row);
+            }
+        }
+        self.associations.glide_from(&associations);
+        window.set_glides(window.get_glides() + 1.0);
+        window.invoke_show_origin();
     }
 }
 
@@ -185,6 +222,14 @@ fn connect(window: &MainWindow) -> Rc<RefCell<(Controller, View)>> {
         .move_attribute(index, offset));
     on!(on_undo, |c| c.undo());
     on!(on_redo, |c| c.redo());
+
+    let weak = window.as_weak();
+    let shared = state.clone();
+    window.on_auto_layout(move || {
+        let Some(window) = weak.upgrade() else { return };
+        let (ref mut controller, ref mut view) = *shared.borrow_mut();
+        view.auto_layout(&window, controller);
+    });
 
     associations_view::connect(window, &state);
 

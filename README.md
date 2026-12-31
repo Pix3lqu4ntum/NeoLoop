@@ -52,4 +52,4 @@ Every download contains `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `RUST-STANDARD-
 cargo run -p gui
 ```
 
-The GUI creates and edits entities and binary associations, saves them to `.neoloop.json` files and shows the logical model and the PostgreSQL script, which can be copied or exported. A script using geometric or geographic types needs PostGIS. On Linux, install the libraries listed in [CONTRIBUTING.md](CONTRIBUTING.md) first; the file dialogs also need an XDG desktop portal or `zenity`.
+The GUI creates and edits entities and binary associations, saves them to `.neoloop.json` files and shows the logical model and the PostgreSQL script, which can be copied or exported. "Disposition", then "Organiser", lays the diagram out automatically. A script using geometric or geographic types needs PostGIS. On Linux, install the libraries listed in [CONTRIBUTING.md](CONTRIBUTING.md) first; the file dialogs also need an XDG desktop portal or `zenity`.

@@ -117,11 +117,12 @@ component Movable inherits Rectangle {
 }
 
 component EntityCard inherits Movable {
+    in property <float> remaining;
     in property <EntityView> entity;
     in property <bool> show-type;
 
-    model-x: entity.x;
-    model-y: entity.y;
+    model-x: entity.x + (entity.from-x - entity.x) * root.remaining;
+    model-y: entity.y + (entity.from-y - entity.y) * root.remaining;
     width: entity.width * 1px * root.zoom;
     height: (44px + entity.attributes.length * 24px) * root.zoom;
     border-radius: Theme.radius * root.zoom;
@@ -178,10 +179,11 @@ component EntityCard inherits Movable {
 
 // A rounded box, to be told apart from an entity.
 component AssociationBox inherits Movable {
+    in property <float> remaining;
     in property <AssociationView> association;
 
-    model-x: association.x;
-    model-y: association.y;
+    model-x: association.x + (association.from-x - association.x) * root.remaining;
+    model-y: association.y + (association.from-y - association.y) * root.remaining;
     width: association.width * 1px * root.zoom;
     height: (44px + association.attributes.length * 24px) * root.zoom;
     border-radius: 22px * root.zoom;
@@ -226,9 +228,15 @@ export component Canvas inherits Rectangle {
     in property <bool> show-types: true;
     in property <bool> snap;
     property <float> pinch-start;
+    // Cards glide to their new place after an automatic layout: they are drawn
+    // `remaining` of the way back to where they were. `glides` counts them.
+    in property <float> glides;
+    property <float> glided: glides;
+    animate glided { duration: 300ms; easing: ease-in-out; }
+    property <float> remaining: clamp(glides - glided, 0, 1);
     // Size of the drawing area, in model units.
-    property <float> extent-x: 2400;
-    property <float> extent-y: 1600;
+    in property <float> extent-x: 2400;
+    in property <float> extent-y: 1600;
 
     background: Theme.canvas;
     clip: true;
@@ -240,14 +248,18 @@ export component Canvas inherits Rectangle {
         let entity-drag = Associations.drag-entity == leg.entity;
         return Associations.shape(
             {
-                x: association.x + (association-drag ? Associations.drag-x : 0),
-                y: association.y + (association-drag ? Associations.drag-y : 0),
+                x: association.x + (association.from-x - association.x) * root.remaining
+                    + (association-drag ? Associations.drag-x : 0),
+                y: association.y + (association.from-y - association.y) * root.remaining
+                    + (association-drag ? Associations.drag-y : 0),
                 width: association.width,
                 height: 44 + association.attributes.length * 24,
             },
             {
-                x: entity.x + (entity-drag ? Associations.drag-x : 0),
-                y: entity.y + (entity-drag ? Associations.drag-y : 0),
+                x: entity.x + (entity.from-x - entity.x) * root.remaining
+                    + (entity-drag ? Associations.drag-x : 0),
+                y: entity.y + (entity.from-y - entity.y) * root.remaining
+                    + (entity-drag ? Associations.drag-y : 0),
                 width: entity.width,
                 height: 44 + entity.attributes.length * 24,
             },
@@ -267,6 +279,12 @@ export component Canvas inherits Rectangle {
         view.content-x -= x * (factor - 1);
         view.content-y -= y * (factor - 1);
         self.zoom = next;
+    }
+
+    // Show the top left of the drawing, where an automatic layout puts it.
+    public function show-origin() {
+        view.content-x = 0;
+        view.content-y = 0;
     }
 
     // Zoom around the middle of the visible area.
@@ -312,13 +330,13 @@ export component Canvas inherits Rectangle {
                 }
             }
 
-            for column in root.show-grid ? 60 : 0: Rectangle {
+            for column in root.show-grid ? ceil(root.extent-x / Grid.step) : 0: Rectangle {
                 x: column * Grid.step * 1px * root.zoom;
                 width: 1px;
                 height: view.content-height;
                 background: Theme.grid;
             }
-            for row in root.show-grid ? 40 : 0: Rectangle {
+            for row in root.show-grid ? ceil(root.extent-y / Grid.step) : 0: Rectangle {
                 y: row * Grid.step * 1px * root.zoom;
                 height: 1px;
                 width: view.content-width;
@@ -344,6 +362,7 @@ export component Canvas inherits Rectangle {
                 entity: entity;
                 zoom: root.zoom;
                 show-type: root.show-types;
+                remaining: root.remaining;
                 selected: root.selected == index || Associations.pending == index;
                 snap: root.snap;
                 fixed: root.tool == 2;
@@ -368,6 +387,7 @@ export component Canvas inherits Rectangle {
             for association[index] in Associations.list: AssociationBox {
                 association: association;
                 zoom: root.zoom;
+                remaining: root.remaining;
                 selected: Associations.selected == index;
                 snap: root.snap;
                 fixed: root.tool == 2;

@@ -7,6 +7,7 @@ pub use associations::{AssociationData, LegData};
 
 use std::rc::Rc;
 
+use layout::{AutoLayout, Object, Size};
 use neoloop_core::{
     AddAssociationAttribute, AddAttribute, AddEntity, AssociationId, Attribute, AttributeId,
     Command, CommandError, DataType, Editor, EntityId, IntegerWidth, Model, MoveAttribute,
@@ -228,6 +229,10 @@ impl Controller {
 
     pub fn model(&self) -> &Model {
         self.editor.model()
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.editor.revision()
     }
 
     pub fn is_modified(&self) -> bool {
@@ -469,6 +474,29 @@ impl Controller {
         // A click without a move must not fill the history.
         if self.editor.model().entities[id].position != target {
             self.execute(MoveEntity::new(id, target));
+        }
+    }
+
+    /// Organise the whole diagram, with cards of the size they are drawn at.
+    pub fn auto_layout(&mut self) {
+        self.commit_draft();
+        let model = self.editor.model();
+        let command = AutoLayout::with_sizes(model, |object| match object {
+            Object::Entity(id) => Size {
+                width: self.entity_width(id),
+                height: layout::card_height(model.entities[id].attributes.len()),
+            },
+            Object::Association(id) => {
+                let association = &model.associations[id];
+                Size {
+                    width: self.association_width(association),
+                    height: layout::card_height(association.attributes.len()),
+                }
+            }
+        });
+        // Organising twice must not fill the history.
+        if !command.is_noop(model) {
+            self.execute(command);
         }
     }
 

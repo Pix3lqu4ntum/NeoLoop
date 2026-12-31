@@ -31,6 +31,8 @@ export component Ribbon inherits Rectangle {
     callback undo;
     callback redo;
     callback delete-selected;
+    in property <bool> can-arrange;
+    callback arrange;
     callback new-document;
     callback open-document;
     callback save-document;
@@ -189,7 +191,7 @@ export component Ribbon inherits Rectangle {
                 title: "Automatique";
                 HorizontalLayout {
                     spacing: 2px;
-                    ToolButton { label: "Organiser"; icon: @image-url("icons/layout.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Organiser"; icon: @image-url("icons/layout.svg"); hint: "Organiser automatiquement le diagramme"; available: root.can-arrange; hovered-hint <=> root.hint; clicked => { root.arrange(); } }
                 }
             }
             Separator { }
