@@ -34,7 +34,7 @@ pub struct Leg {
 
 /// The four standard Merise cardinalities carried by each end of an
 /// association: (0,1), (1,1), (0,n) and (1,n).
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Cardinality {
     ZeroOne,
     OneOne,

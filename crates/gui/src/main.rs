@@ -1,6 +1,8 @@
+mod associations_view;
 mod controller;
 mod documents;
 mod files;
+mod geometry;
 #[cfg(target_os = "macos")]
 mod quit_guard;
 
@@ -51,7 +53,13 @@ fn entity_view(entity: &EntityData) -> EntityView {
         x: entity.position.x as f32,
         y: entity.position.y as f32,
         attributes: ModelRc::new(VecModel::from(attributes)),
+        warnings: warnings_model(&entity.warnings),
     }
+}
+
+fn warnings_model(warnings: &[&str]) -> ModelRc<SharedString> {
+    let warnings: Vec<SharedString> = warnings.iter().map(|&w| w.into()).collect();
+    ModelRc::new(VecModel::from(warnings))
 }
 
 /// What the window currently shows. Rows are updated in place, because
@@ -62,6 +70,7 @@ struct View {
     shown: Vec<EntityData>,
     /// The attributes of the selection, listed in the panel.
     attributes: Rc<VecModel<AttributeView>>,
+    associations: associations_view::View,
 }
 
 impl View {
@@ -80,7 +89,12 @@ impl View {
         // Rows are updated in place too, so that the field being typed in
         // keeps the focus.
         let selected = controller.selected_index();
-        let attributes = selected.map_or(&[][..], |index| &entities[index].attributes);
+        let associations = controller.associations();
+        let attributes = match (selected, controller.selected_association()) {
+            (Some(index), _) => &entities[index].attributes[..],
+            (None, Some(index)) => &associations[index].attributes[..],
+            (None, None) => &[],
+        };
         while self.attributes.row_count() > attributes.len() {
             self.attributes.remove(self.attributes.row_count() - 1);
         }
@@ -93,6 +107,7 @@ impl View {
             }
         }
         self.shown = entities;
+        self.associations.refresh(window, controller);
         window.set_stamp(controller.stamp());
         window.set_message(controller.message().into());
 
@@ -154,6 +169,8 @@ fn connect(window: &MainWindow) -> Rc<RefCell<(Controller, View)>> {
         .move_attribute(index, offset));
     on!(on_undo, |c| c.undo());
     on!(on_redo, |c| c.redo());
+
+    associations_view::connect(window, &state);
 
     // Typing does not change the model until the name is committed.
     let shared = state.clone();

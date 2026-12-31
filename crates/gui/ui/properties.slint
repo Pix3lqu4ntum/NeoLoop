@@ -1,6 +1,7 @@
 import { Button, CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AttributeView, EntityView } from "model.slint";
+import { Associations, LegView } from "associations.slint";
 
 // The widgets below copy the model again on every change, and when `stamp`
 // moves: editing breaks a plain binding.
@@ -46,6 +47,44 @@ component SmallButton inherits Button {
     width: 32px;
 }
 
+component LegRow inherits VerticalLayout {
+    in property <LegView> leg;
+    in property <int> rank;
+    in property <int> stamp;
+    callback commit;
+
+    spacing: 4px;
+
+    Label { text: "Patte " + (root.rank + 1) + " : " + root.leg.entity-name; overflow: elide; }
+    HorizontalLayout {
+        spacing: 6px;
+        Choice {
+            width: 80px;
+            model: ["0,1", "1,1", "0,n", "1,n"];
+            current: root.leg.cardinality;
+            revision: root.stamp;
+            accessible-label: "Cardinalité";
+            selected => { Associations.set-cardinality(root.rank, self.current-index); }
+        }
+        Field {
+            current: root.leg.role;
+            revision: root.stamp;
+            placeholder-text: "Rôle";
+            accessible-label: "Rôle";
+            horizontal-stretch: 1;
+            edited(role) => { Associations.draft-role(root.rank, role); }
+            commit => { root.commit(); }
+        }
+    }
+    Option {
+        text: "Identification relative (R)";
+        enabled: root.leg.cardinality == 1;
+        current: root.leg.identifying;
+        revision: root.stamp;
+        toggled => { Associations.set-identifying(root.rank, self.checked); }
+    }
+}
+
 component AttributeRow inherits VerticalLayout {
     in property <AttributeView> attribute;
     in property <int> stamp;
@@ -53,6 +92,8 @@ component AttributeRow inherits VerticalLayout {
     in property <[string]> integer-sizes;
     in property <bool> first;
     in property <bool> last;
+    // An association has no identifier.
+    in property <bool> can-identify: true;
     callback draft-name(string);
     callback draft-parameter(int, string);
     callback commit;
@@ -163,7 +204,7 @@ component AttributeRow inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         alignment: start;
-        Option {
+        if root.can-identify: Option {
             text: "Identifiant";
             current: root.attribute.identifier;
             revision: root.stamp;
@@ -217,6 +258,9 @@ export component Properties inherits Rectangle {
     width: 360px;
     background: Theme.surface;
 
+    property <bool> association: Associations.selected >= 0;
+    property <string> object-name: association ? Associations.list[Associations.selected].name : entity.name;
+
     Rectangle { x: 0; width: 1px; background: Theme.border; }
 
     if !root.has-selection: Text {
@@ -236,18 +280,43 @@ export component Properties inherits Rectangle {
             spacing: Theme.gap;
             alignment: start;
 
-            Caption { text: "ENTITÉ"; }
+            Caption { text: root.association ? "ASSOCIATION" : "ENTITÉ"; }
             LineEdit {
                 // Set again on every change: typing breaks a plain binding.
-                property <string> current: root.entity.name;
+                property <string> current: root.object-name;
                 property <int> owner: root.stamp;
-                text: root.entity.name;
+                text: root.object-name;
                 min-width: 0;
                 changed current => { self.text = self.current; }
                 changed owner => { self.text = self.current; }
                 edited(name) => { root.draft-name(name); }
                 accepted => { root.commit-name(); }
                 changed has-focus => { if (!self.has-focus) { root.commit-name(); } }
+            }
+
+            for warning in root.association
+                    ? Associations.list[Associations.selected].warnings
+                    : root.entity.warnings: Text {
+                text: warning;
+                wrap: word-wrap;
+                font-size: Theme.font-small;
+                color: Theme.warning;
+            }
+
+            if root.association: Caption { text: "PATTES"; }
+            for leg[index] in Associations.legs: LegRow {
+                leg: leg;
+                rank: index;
+                stamp: root.stamp;
+                commit => { root.commit-name(); }
+            }
+            if Associations.key-sides.length > 0: Label { text: "Clé étrangère portée par"; }
+            if Associations.key-sides.length > 0: Choice {
+                model: Associations.key-sides;
+                current: Associations.key-side;
+                revision: root.stamp;
+                accessible-label: "Clé étrangère portée par";
+                selected => { Associations.set-key-side(self.current-index); }
             }
 
             Rectangle { height: Theme.gap; }
@@ -259,6 +328,7 @@ export component Properties inherits Rectangle {
                 integer-sizes: root.integer-sizes;
                 first: index == 0;
                 last: index == root.attributes.length - 1;
+                can-identify: !root.association;
                 draft-name(name) => { root.draft-attribute-name(index, name); }
                 draft-parameter(parameter, text) => { root.draft-parameter(index, parameter, text); }
                 commit => { root.commit-name(); }

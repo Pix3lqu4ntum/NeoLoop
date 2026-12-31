@@ -16,7 +16,7 @@ export component Palette inherits Rectangle {
 
         ToolButton { width: 64px; label: "Sélection"; icon: @image-url("icons/select.svg"); hint: "Sélectionner et déplacer (V ou Échap)"; active: root.tool == 0; hovered-hint <=> root.hint; clicked => { root.tool = 0; } }
         ToolButton { width: 64px; label: "Entité"; icon: @image-url("icons/entity.svg"); hint: "Créer une entité en cliquant sur le canvas (E)"; active: root.tool == 1; hovered-hint <=> root.hint; clicked => { root.tool = 1; } }
-        ToolButton { width: 64px; label: "Association"; icon: @image-url("icons/association.svg"); hint: "Outil association (A), la création arrive bientôt"; active: root.tool == 2; hovered-hint <=> root.hint; clicked => { root.tool = 2; } }
+        ToolButton { width: 64px; label: "Association"; icon: @image-url("icons/association.svg"); hint: "Relier deux entités en les cliquant l'une après l'autre (A)"; active: root.tool == 2; hovered-hint <=> root.hint; clicked => { root.tool = 2; } }
         ToolButton { width: 64px; label: "Lien"; icon: @image-url("icons/link.svg"); available: false; hovered-hint <=> root.hint; }
         ToolButton { width: 64px; label: "Cassure"; icon: @image-url("icons/break.svg"); available: false; hovered-hint <=> root.hint; }
         ToolButton { width: 64px; label: "Héritage"; icon: @image-url("icons/inheritance.svg"); available: false; hovered-hint <=> root.hint; }

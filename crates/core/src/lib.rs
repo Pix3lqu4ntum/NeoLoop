@@ -1,12 +1,17 @@
 mod association;
+mod association_commands;
 mod command;
 mod entity;
 mod id;
 mod model;
 mod persistence;
 mod position;
+mod warnings;
 
 pub use association::{Association, Cardinality, Identification, Leg};
+pub use association_commands::{
+    RenameAssociation, SetCardinality, SetIdentification, SetKeySide, SetRole,
+};
 pub use command::{
     AddAssociation, AddAssociationAttribute, AddAttribute, AddEntity, Command, CommandError,
     Editor, MoveAssociation, MoveAttribute, MoveEntity, RemoveAssociation, RemoveAttribute,
@@ -17,3 +22,4 @@ pub use id::{AssociationId, AttributeId, EntityId};
 pub use model::Model;
 pub use persistence::{FORMAT_VERSION, PersistenceError};
 pub use position::Position;
+pub use warnings::Warning;

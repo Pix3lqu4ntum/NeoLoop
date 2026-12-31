@@ -6,7 +6,7 @@ use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferTyp
 use slint::platform::{Clipboard, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, SharedString};
 
-use super::{Controller, Documents, MainWindow, View, connect};
+use super::{Associations, Controller, Documents, MainWindow, View, connect};
 
 thread_local! {
     static CLIPBOARD: RefCell<String> = const { RefCell::new(String::new()) };
@@ -192,4 +192,96 @@ fn keys_do_not_edit_the_hidden_canvas_and_the_script_can_be_copied() {
     app.drag((30.0, 129.0), (0.0, 0.0));
     CLIPBOARD.with_borrow(|text| assert!(text.starts_with("CREATE TABLE")));
     assert_eq!(documents.get_notice(), "Script copié.");
+}
+
+/// Two entities apart from each other, then an association between them.
+fn linked() -> App {
+    let app = App::new();
+    app.create_at(app.origin.0 + 40.0, app.origin.1 + 40.0);
+    app.create_at(app.origin.0 + 440.0, app.origin.1 + 240.0);
+    app.press_key("a");
+    app.drag(app.handle(0), (0.0, 0.0));
+    app.drag(app.handle(1), (0.0, 0.0));
+    app
+}
+
+fn association_position(app: &App) -> (i32, i32) {
+    let position = app.state.borrow().0.associations()[0].position;
+    (position.x, position.y)
+}
+
+#[test]
+fn the_association_tool_links_two_clicked_entities() {
+    let app = linked();
+
+    assert_eq!(association_position(&app), (270, 140));
+    // The entities did not move, and the tool is left.
+    assert_eq!(app.position(0), (40, 40));
+    app.drag(app.handle(0), (40.0, 0.0));
+    assert_eq!(app.position(0), (80, 40));
+}
+
+#[test]
+fn an_association_is_dragged_with_and_without_the_magnet() {
+    let app = linked();
+    let handle = (app.origin.0 + 290.0, app.origin.1 + 160.0);
+
+    app.drag(handle, (31.0, 12.0));
+    assert_eq!(association_position(&app), (301, 152));
+
+    app.window.set_snap(true);
+    app.drag((handle.0 + 31.0, handle.1 + 12.0), (2.0, 2.0));
+    assert_eq!(association_position(&app), (301, 152));
+    app.drag((handle.0 + 31.0, handle.1 + 12.0), (30.0, 40.0));
+    assert_eq!(association_position(&app), (320, 200));
+}
+
+#[test]
+fn escape_forgets_the_first_entity() {
+    let app = App::new();
+    app.create_at(app.origin.0 + 40.0, app.origin.1 + 40.0);
+    app.press_key("a");
+    app.drag(app.handle(0), (0.0, 0.0));
+    app.press_key(Key::Escape);
+    app.press_key("a");
+    app.drag(app.handle(0), (0.0, 0.0));
+
+    assert!(app.state.borrow().0.associations().is_empty());
+    app.drag(app.handle(0), (0.0, 0.0));
+    assert_eq!(app.state.borrow().0.associations().len(), 1);
+}
+
+#[test]
+fn clicking_a_problem_about_an_association_selects_it() {
+    let app = linked();
+    for entity in 0..2 {
+        app.window.invoke_select(entity);
+        app.window.invoke_add_attribute();
+    }
+    // The junction table would take the name of an entity.
+    app.window.global::<Associations>().invoke_select(0);
+    app.window.invoke_draft_name("Entité 2".into());
+    app.window.invoke_commit_name();
+    app.window.invoke_select(-1);
+    let documents = app.window.global::<Documents>();
+    documents.invoke_show(1);
+    assert!(!documents.get_problem().is_empty());
+
+    // The only row of the list.
+    app.drag((600.0, 172.0), (0.0, 0.0));
+
+    assert_eq!(documents.get_view(), 0);
+    assert_eq!(app.state.borrow().0.selected_association(), Some(0));
+    assert_eq!(app.window.global::<Associations>().get_selected(), 0);
+}
+
+#[test]
+fn a_hidden_association_is_not_deleted() {
+    let app = linked();
+    app.window.global::<Associations>().invoke_select(0);
+    app.window.global::<Documents>().invoke_show(1);
+
+    app.press_key(Key::Delete);
+
+    assert_eq!(app.state.borrow().0.associations().len(), 1);
 }
