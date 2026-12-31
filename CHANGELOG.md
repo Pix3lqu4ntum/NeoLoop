@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.0.9 - It. 9: Attributes
+
+- `gui`: add, rename, delete and reorder attributes, set their type, parameters and nullable and unique options, with undo and redo.
+- `gui`: identifiers are underlined on entity cards, which show types on demand.
+- `gui`: the magnet aligns cards on the drawn grid and snaps them when released.
+- `core`: commands to change the type, options and position of attributes.
+
 ## v0.0.8 - It. 8: Entities on screen
 
 - `gui`: create, move, rename and delete entities, with undo and redo.
