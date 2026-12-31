@@ -103,6 +103,11 @@ Chaque itération : courte (quelques jours max), se termine par un merge sur
 - Export image (PNG/SVG)
 - Zoom sur le layout : routage orthogonal des liens, héritage en arbre
 - Impression, thèmes clair/sombre, i18n (FR/EN)
+- Presse-papiers (couper, copier, coller)
+- Règles de gestion, liens et cassures
+- Objets libres (ligne, flèche, formes, texte, image)
+- Alignement et ordre des objets
+- Vue UML (diagramme de classes)
 
 ## 5. Remise à niveau Rust — l'essentiel pour CE projet
 
