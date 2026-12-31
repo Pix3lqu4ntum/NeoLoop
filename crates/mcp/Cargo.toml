@@ -5,3 +5,11 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+layout = { version = "0.1.0", path = "../layout" }
+neoloop-core = { version = "0.1.0", path = "../core" }
+rmcp = { version = "3", default-features = false, features = ["macros", "server", "transport-io"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlgen = { version = "0.1.0", path = "../sqlgen" }
+tokio = { version = "1", default-features = false, features = ["rt", "macros", "time"] }
+transform = { version = "0.1.0", path = "../transform" }

@@ -12,7 +12,7 @@ This is a Cargo workspace split into several crates:
 - `crates/transform` — MCD → MLD → MPD transformation rules.
 - `crates/sqlgen` — SQL generation per dialect.
 - `crates/layout` — auto-layout algorithms.
-- `crates/mcp` — MCP server exposing the engine to AI agents.
+- `crates/mcp` — MCP server exposing the engine to AI agents, started with `neoloop --mcp`.
 - `crates/gui` — Slint user interface. Contains no business logic.
 
 **Rule of thumb:** if you're touching `core`, `transform`, `sqlgen`, or

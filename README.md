@@ -46,6 +46,34 @@ The file dialogs need an XDG desktop portal, which most desktops provide, or `ze
 
 Every download contains `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `RUST-STANDARD-LIBRARY.html`: in `NeoLoop.app/Contents/Resources` on macOS, in the installation folder on Windows, in `/usr/lib/neoloop` with the `.deb`, and in the `.tar.gz` archive.
 
+## MCP server
+
+`neoloop --mcp` starts an [MCP](https://modelcontextprotocol.io) server on the standard input and output, without a window. An AI agent can then create and change a model, read it, lay it out, generate the MLD and the PostgreSQL script, and open or save `.neoloop.json` files.
+
+Declare it in your MCP client with the path of the installed binary:
+
+```json
+{
+  "mcpServers": {
+    "neoloop": {
+      "command": "/Applications/NeoLoop.app/Contents/MacOS/neoloop",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
+| System | `command` |
+|--------|-----------|
+| macOS | `/Applications/NeoLoop.app/Contents/MacOS/neoloop` |
+| Windows | `neoloop.exe` in the installation folder, usually `C:\\Users\\<name>\\AppData\\Local\\NeoLoop\\neoloop.exe` in JSON |
+| Linux (`.deb`) | `neoloop` |
+| From source | `target/release/neoloop` after `cargo build --release -p gui`, as an absolute path |
+
+With Claude Code: `claude mcp add neoloop -- <path to neoloop> --mcp`.
+
+The tools are `new_model`, `open_model`, `save_model`, `get_model`, `create_entity`, `add_attribute`, `add_association`, `rename`, `delete`, `auto_layout`, `generate_mld` and `export_sql`. The server takes absolute paths ending in `.neoloop.json` or `.sql` only. It replaces an existing file only if it opened or wrote it itself and no other program changed it since ([ADR 0006](docs/adr/0006-mcp-server.md)). The window does not follow the changes: open the file again after the agent saved it.
+
 ## Running from source
 
 ```sh

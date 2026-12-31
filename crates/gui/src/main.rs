@@ -260,6 +260,14 @@ fn connect(window: &MainWindow) -> Rc<RefCell<(Controller, View)>> {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // The MCP server opens no window: it speaks on the standard streams.
+    if std::env::args_os().nth(1).is_some_and(|arg| arg == "--mcp") {
+        if let Err(error) = mcp::serve_stdio() {
+            eprintln!("MCP server: {error}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let window = MainWindow::new()?;
     let state = connect(&window);
     let files = files::connect(&window, state, Rc::new(files::NativeDialogs));

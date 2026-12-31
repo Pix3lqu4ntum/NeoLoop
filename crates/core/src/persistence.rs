@@ -128,8 +128,9 @@ impl Model {
     }
 }
 
-/// Write a temporary file next to the target, then rename it over the target.
-fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {
+/// Write a temporary file next to the target, then rename it over the target,
+/// so that a failure keeps the previous content.
+pub fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {
     // A link must keep pointing to the file being written.
     let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let permissions = match fs::metadata(&target) {
