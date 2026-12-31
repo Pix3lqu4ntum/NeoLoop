@@ -11,6 +11,12 @@ pub enum CommandError {
     UnknownEntity,
     #[error("the attribute does not exist")]
     UnknownAttribute,
+    #[error("the association does not exist")]
+    UnknownAssociation,
+    #[error("the weak entity is not linked by the association")]
+    UnlinkedWeakEntity,
+    #[error("attributes must be added once the association exists")]
+    AttributesOnNewAssociation,
 }
 
 /// A reversible mutation, run through [`Editor::execute`].
@@ -356,6 +362,155 @@ impl Command for RemoveAttribute {
     }
 }
 
+pub struct RenameAttribute {
+    id: AttributeId,
+    /// The name to set: the new one before `apply`, the old one after.
+    name: String,
+}
+
+impl RenameAttribute {
+    pub fn new(id: AttributeId, name: impl Into<String>) -> Self {
+        Self {
+            id,
+            name: name.into(),
+        }
+    }
+}
+
+impl Command for RenameAttribute {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        let attribute = model
+            .attributes
+            .get_mut(self.id)
+            .ok_or(CommandError::UnknownAttribute)?;
+        std::mem::swap(&mut attribute.conceptual_name, &mut self.name);
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        std::mem::swap(
+            &mut model.attributes[self.id].conceptual_name,
+            &mut self.name,
+        );
+    }
+}
+
+/// Add an association between existing entities. It must not list attributes
+/// yet: they are added with [`AddAssociationAttribute`].
+pub struct AddAssociation(Creation<AssociationId, Association>);
+
+impl AddAssociation {
+    pub fn new(association: Association) -> Self {
+        Self(Creation::Pending(association))
+    }
+}
+
+impl Command for AddAssociation {
+    type Output = AssociationId;
+
+    fn apply(&mut self, model: &mut Model) -> Result<AssociationId, CommandError> {
+        if let Creation::Pending(association) = &self.0 {
+            let legs = &association.legs;
+            if !legs
+                .iter()
+                .all(|l| model.entities.contains_key(l.entity_id))
+            {
+                return Err(CommandError::UnknownEntity);
+            }
+            if let Some(identification) = &association.identification
+                && !legs
+                    .iter()
+                    .any(|l| l.entity_id == identification.weak_entity)
+            {
+                return Err(CommandError::UnlinkedWeakEntity);
+            }
+            if !association.attributes.is_empty() {
+                return Err(CommandError::AttributesOnNewAssociation);
+            }
+        }
+        Ok(self.0.apply(&mut model.associations))
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        self.0.revert(&mut model.associations);
+    }
+}
+
+pub struct AddAssociationAttribute {
+    association: AssociationId,
+    attribute: Creation<AttributeId, Attribute>,
+}
+
+impl AddAssociationAttribute {
+    pub fn new(association: AssociationId, attribute: Attribute) -> Self {
+        Self {
+            association,
+            attribute: Creation::Pending(attribute),
+        }
+    }
+}
+
+impl Command for AddAssociationAttribute {
+    type Output = AttributeId;
+
+    fn apply(&mut self, model: &mut Model) -> Result<AttributeId, CommandError> {
+        let association = model
+            .associations
+            .get_mut(self.association)
+            .ok_or(CommandError::UnknownAssociation)?;
+        let id = self.attribute.apply(&mut model.attributes);
+        association.attributes.push(id);
+        Ok(id)
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        let id = self.attribute.revert(&mut model.attributes);
+        model.associations[self.association]
+            .attributes
+            .retain(|attribute| *attribute != id);
+    }
+}
+
+/// Remove an association and its attributes.
+pub struct RemoveAssociation {
+    id: AssociationId,
+    removed: Option<(Association, Vec<(AttributeId, Attribute)>)>,
+}
+
+impl RemoveAssociation {
+    pub fn new(id: AssociationId) -> Self {
+        Self { id, removed: None }
+    }
+}
+
+impl Command for RemoveAssociation {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        let association = model
+            .associations
+            .detach(self.id)
+            .ok_or(CommandError::UnknownAssociation)?;
+        let attributes = association
+            .attributes
+            .iter()
+            .filter_map(|&id| Some((id, model.attributes.detach(id)?)))
+            .collect();
+        self.removed = Some((association, attributes));
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        let (association, attributes) = self.removed.take().expect("the command was applied");
+        model.associations.reattach(self.id, association);
+        for (id, attribute) in attributes {
+            model.attributes.reattach(id, attribute);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -522,5 +677,84 @@ mod tests {
             editor.execute(RemoveAttribute::new(quantity)),
             Err(CommandError::UnknownAttribute)
         );
+    }
+
+    fn association(entities: &[EntityId]) -> Association {
+        Association {
+            name: "Link".into(),
+            logic_name: "link".into(),
+            attributes: vec![],
+            legs: entities
+                .iter()
+                .map(|&entity_id| Leg {
+                    entity_id,
+                    cardinality: Cardinality::OneOne,
+                    role: None,
+                    forced_pk_side: None,
+                })
+                .collect(),
+            comment: String::new(),
+            identification: None,
+        }
+    }
+
+    #[test]
+    fn adding_an_association_and_its_attribute_is_reversible() {
+        let mut editor = Editor::default();
+        let entity = editor.execute(AddEntity::new("Node")).unwrap();
+        let link = editor
+            .execute(AddAssociation::new(association(&[entity, entity])))
+            .unwrap();
+        let weight = editor
+            .execute(AddAssociationAttribute::new(link, attribute("weight")))
+            .unwrap();
+        editor
+            .execute(RenameAttribute::new(weight, "cost"))
+            .unwrap();
+
+        while editor.undo() {}
+        assert_eq!(editor.model(), &Model::new());
+        while editor.redo() {}
+
+        let model = editor.model();
+        assert_eq!(model.associations[link].attributes, vec![weight]);
+        assert_eq!(model.attributes[weight].conceptual_name, "cost");
+    }
+
+    #[test]
+    fn removing_an_association_removes_its_attributes_and_is_reversible() {
+        let (_, _, id) = linked_model();
+
+        let editor = assert_reversible(RemoveAssociation::new(id));
+
+        assert!(editor.model().associations.is_empty());
+        assert_eq!(editor.model().attributes.len(), 3);
+    }
+
+    #[test]
+    fn commands_cannot_create_dangling_references() {
+        let (model, order, existing) = linked_model();
+        let quantity = model.associations[existing].attributes[0];
+        let mut editor = Editor::new(model);
+        let gone = editor.execute(AddEntity::new("Gone")).unwrap();
+        editor.undo();
+
+        assert_eq!(
+            editor.execute(AddAssociation::new(association(&[order, gone]))),
+            Err(CommandError::UnknownEntity)
+        );
+        let mut weak = association(&[order]);
+        weak.identification = Some(crate::Identification { weak_entity: gone });
+        assert_eq!(
+            editor.execute(AddAssociation::new(weak)),
+            Err(CommandError::UnlinkedWeakEntity)
+        );
+        let mut shared = association(&[order]);
+        shared.attributes.push(quantity);
+        assert_eq!(
+            editor.execute(AddAssociation::new(shared)),
+            Err(CommandError::AttributesOnNewAssociation)
+        );
+        assert_eq!(editor.model(), &linked_model().0);
     }
 }

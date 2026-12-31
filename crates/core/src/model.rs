@@ -106,9 +106,14 @@ impl Model {
         self.associations.insert(association)
     }
 
-    /// Remove an association, returning it if it existed.
+    /// Remove an association and its attributes. Returns the association if it
+    /// existed.
     pub fn remove_association(&mut self, id: AssociationId) -> Option<Association> {
-        self.associations.remove(id)
+        let association = self.associations.remove(id)?;
+        for attribute_id in &association.attributes {
+            self.attributes.remove(*attribute_id);
+        }
+        Some(association)
     }
 }
 
