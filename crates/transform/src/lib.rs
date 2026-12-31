@@ -1,10 +1,13 @@
 //! MCD to MLD transformation rules.
 
+mod associations;
 mod mld;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use neoloop_core::{Entity, Model};
+use neoloop_core::{AttributeId, Entity, Model};
+
+use associations::{EntityTables, junction_table};
 
 pub use mld::{Column, ForeignKey, Mld, Table};
 
@@ -16,27 +19,33 @@ pub enum TransformError {
     DuplicateTable(String),
     #[error("table `{table}` has two columns named `{column}`")]
     DuplicateColumn { table: String, column: String },
-    #[error("associations are not supported yet: `{0}`")]
+    #[error("association `{0}` is not supported yet")]
     UnsupportedAssociation(String),
 }
 
-/// Build the logical model. Tables and columns follow the order of the
-/// conceptual model.
+/// Build the logical model. Tables from entities come first, then tables from
+/// associations, each in the order of the conceptual model.
 pub fn to_mld(model: &Model) -> Result<Mld, TransformError> {
-    if let Some(association) = model.associations.values().next() {
-        return Err(TransformError::UnsupportedAssociation(
-            association.name.clone(),
-        ));
+    let mut entities = EntityTables {
+        tables: Vec::new(),
+        index: HashMap::new(),
+    };
+    for (id, entity) in &model.entities {
+        entities.index.insert(id, entities.tables.len());
+        entities.tables.push(entity_table(model, entity)?);
     }
 
+    let junctions = model
+        .associations
+        .values()
+        .map(|association| junction_table(model, association, &entities))
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut tables = entities.tables;
+    tables.extend(junctions);
     let mut names = HashSet::new();
-    let mut tables = Vec::new();
-    for entity in model.entities.values() {
-        let table = entity_table(model, entity)?;
-        if !names.insert(table.name.clone()) {
-            return Err(TransformError::DuplicateTable(table.name));
-        }
-        tables.push(table);
+    if let Some(table) = tables.iter().find(|t| !names.insert(t.name.as_str())) {
+        return Err(TransformError::DuplicateTable(table.name.clone()));
     }
     Ok(Mld { tables })
 }
@@ -50,49 +59,59 @@ fn logical_name(logic_name: &str, conceptual_name: &str) -> String {
     }
 }
 
-/// An entity becomes a table and its identifier becomes the primary key.
-fn entity_table(model: &Model, entity: &Entity) -> Result<Table, TransformError> {
-    let name = logical_name(&entity.logic_name, &entity.name);
-    let mut columns: Vec<Column> = Vec::new();
-    let mut primary_key = Vec::new();
-
-    for attribute in entity
-        .attributes
-        .iter()
+fn attribute_columns<'a>(
+    model: &'a Model,
+    ids: &'a [AttributeId],
+) -> impl Iterator<Item = Column> + 'a {
+    ids.iter()
         .filter_map(|&id| model.attributes.get(id))
-    {
-        let column = logical_name(&attribute.logic_name, &attribute.conceptual_name);
-        if columns.iter().any(|existing| existing.name == column) {
-            return Err(TransformError::DuplicateColumn {
-                table: name,
-                column,
-            });
-        }
-        if attribute.is_identifier {
-            primary_key.push(column.clone());
-        }
-        columns.push(Column {
-            name: column,
+        .map(|attribute| Column {
+            name: logical_name(&attribute.logic_name, &attribute.conceptual_name),
             data_type: attribute.data_type.clone(),
             nullable: attribute.is_nullable && !attribute.is_identifier,
             unique: attribute.is_unique,
+        })
+}
+
+fn push_column(table: &mut Table, column: Column) -> Result<(), TransformError> {
+    if table.columns.iter().any(|c| c.name == column.name) {
+        return Err(TransformError::DuplicateColumn {
+            table: table.name.clone(),
+            column: column.name,
         });
     }
+    table.columns.push(column);
+    Ok(())
+}
 
-    if primary_key.is_empty() {
+/// An entity becomes a table and its identifier becomes the primary key.
+fn entity_table(model: &Model, entity: &Entity) -> Result<Table, TransformError> {
+    let mut table = Table {
+        name: logical_name(&entity.logic_name, &entity.name),
+        columns: Vec::new(),
+        primary_key: Vec::new(),
+        foreign_keys: Vec::new(),
+    };
+    let attributes = entity
+        .attributes
+        .iter()
+        .filter_map(|&id| model.attributes.get(id));
+    for (attribute, column) in attributes.zip(attribute_columns(model, &entity.attributes)) {
+        if attribute.is_identifier {
+            table.primary_key.push(column.name.clone());
+        }
+        push_column(&mut table, column)?;
+    }
+
+    if table.primary_key.is_empty() {
         return Err(TransformError::MissingIdentifier(entity.name.clone()));
     }
-    Ok(Table {
-        name,
-        columns,
-        primary_key,
-        foreign_keys: Vec::new(),
-    })
+    Ok(table)
 }
 
 #[cfg(test)]
 mod tests {
-    use neoloop_core::{Association, Attribute, DataType};
+    use neoloop_core::{Association, Attribute, Cardinality, DataType, EntityId, Leg};
 
     use super::*;
 
@@ -189,5 +208,73 @@ mod tests {
             to_mld(&model),
             Err(TransformError::UnsupportedAssociation("Owns".into()))
         );
+    }
+
+    fn leg(entity_id: EntityId, cardinality: Cardinality, role: Option<&str>) -> Leg {
+        Leg {
+            entity_id,
+            cardinality,
+            role: role.map(String::from),
+            forced_pk_side: None,
+        }
+    }
+
+    fn link(model: &mut Model, name: &str, legs: Vec<Leg>) {
+        model.add_association(Association {
+            name: name.into(),
+            logic_name: String::new(),
+            attributes: vec![],
+            legs,
+            comment: String::new(),
+            identification: None,
+        });
+    }
+
+    #[test]
+    fn many_to_many_becomes_a_junction_table() {
+        let mut model = Model::new();
+        entity(&mut model, "Order", &[("id", true)]);
+        entity(&mut model, "Product", &[("id", true)]);
+        let ids: Vec<_> = model.entities.keys().collect();
+        link(
+            &mut model,
+            "Contains",
+            vec![
+                leg(ids[0], Cardinality::OneMany, None),
+                leg(ids[1], Cardinality::ZeroMany, None),
+            ],
+        );
+        let quantity = model.attributes.insert(attribute("quantity", false));
+        let association = model.associations.keys().next().expect("one");
+        model.associations[association].attributes.push(quantity);
+
+        let mld = to_mld(&model).expect("valid model");
+
+        let table = &mld.tables[2];
+        assert_eq!(table.name, "Contains");
+        assert_eq!(table.primary_key, ["id", "id_Product"]);
+        assert_eq!(table.columns[2].name, "quantity");
+        assert_eq!(table.foreign_keys[0].table, "Order");
+        assert_eq!(table.foreign_keys[1].columns, ["id_Product"]);
+        assert_eq!(table.foreign_keys[1].references, ["id"]);
+    }
+
+    #[test]
+    fn roles_name_the_columns_of_a_reflexive_association() {
+        let mut model = Model::new();
+        entity(&mut model, "Part", &[("ref", true)]);
+        let part = model.entities.keys().next().expect("one");
+        link(
+            &mut model,
+            "Composes",
+            vec![
+                leg(part, Cardinality::ZeroMany, Some("whole")),
+                leg(part, Cardinality::ZeroMany, Some("piece")),
+            ],
+        );
+
+        let mld = to_mld(&model).expect("valid model");
+
+        assert_eq!(mld.tables[1].primary_key, ["ref_whole", "ref_piece"]);
     }
 }
