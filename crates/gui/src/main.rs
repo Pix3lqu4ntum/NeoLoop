@@ -53,7 +53,13 @@ fn entity_view(entity: &EntityData) -> EntityView {
         x: entity.position.x as f32,
         y: entity.position.y as f32,
         attributes: ModelRc::new(VecModel::from(attributes)),
+        warnings: warnings_model(&entity.warnings),
     }
+}
+
+fn warnings_model(warnings: &[&str]) -> ModelRc<SharedString> {
+    let warnings: Vec<SharedString> = warnings.iter().map(|&w| w.into()).collect();
+    ModelRc::new(VecModel::from(warnings))
 }
 
 /// What the window currently shows. Rows are updated in place, because
@@ -83,7 +89,12 @@ impl View {
         // Rows are updated in place too, so that the field being typed in
         // keeps the focus.
         let selected = controller.selected_index();
-        let attributes = selected.map_or(&[][..], |index| &entities[index].attributes);
+        let associations = controller.associations();
+        let attributes = match (selected, controller.selected_association()) {
+            (Some(index), _) => &entities[index].attributes[..],
+            (None, Some(index)) => &associations[index].attributes[..],
+            (None, None) => &[],
+        };
         while self.attributes.row_count() > attributes.len() {
             self.attributes.remove(self.attributes.row_count() - 1);
         }

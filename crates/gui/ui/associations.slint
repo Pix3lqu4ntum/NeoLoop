@@ -3,8 +3,13 @@ import { AttributeView } from "model.slint";
 export struct LegView {
     // Rank of the entity linked.
     entity: int,
-    // The cardinality, as written next to the entity.
+    entity-name: string,
+    // As written next to the entity.
     label: string,
+    // Rank in the cardinality list.
+    cardinality: int,
+    role: string,
+    identifying: bool,
     // Sideways offset, to tell apart the two legs of a reflexive association.
     bend: float,
 }
@@ -15,6 +20,7 @@ export struct AssociationView {
     y: float,
     attributes: [AttributeView],
     legs: [LegView],
+    warnings: [string],
 }
 
 export struct LegShape {
@@ -38,6 +44,15 @@ export global Associations {
     in-out property <int> drag-association: -1;
     in-out property <float> drag-x;
     in-out property <float> drag-y;
+
+    // The selection, as the panel edits it.
+    in property <[LegView]> legs;
+    in property <[string]> key-sides;
+    in property <int> key-side;
+    callback set-cardinality(int, int);
+    callback draft-role(int, string);
+    callback set-identifying(int, bool);
+    callback set-key-side(int);
 
     // Click an entity with the association tool. True once linked.
     callback pick(int, bool) -> bool;

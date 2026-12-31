@@ -3,13 +3,13 @@
 
 mod associations;
 
-pub use associations::AssociationData;
+pub use associations::{AssociationData, LegData};
 
 use neoloop_core::{
-    AddAttribute, AddEntity, AssociationId, Attribute, AttributeId, Command, CommandError,
-    DataType, Editor, EntityId, IntegerWidth, Model, MoveAttribute, MoveEntity, Position,
-    RemoveAssociation, RemoveAttribute, RemoveEntity, RenameAssociation, RenameEntity,
-    TextProperties, UpdateAttribute,
+    AddAssociationAttribute, AddAttribute, AddEntity, AssociationId, Attribute, AttributeId,
+    Command, CommandError, DataType, Editor, EntityId, IntegerWidth, Model, MoveAttribute,
+    MoveEntity, Position, RemoveAssociation, RemoveAttribute, RemoveEntity, RenameAssociation,
+    RenameEntity, SetRole, TextProperties, UpdateAttribute, Warning,
 };
 
 /// The types that can be chosen, under the names Looping users know.
@@ -134,6 +134,7 @@ pub struct EntityData {
     pub name: String,
     pub position: Position,
     pub attributes: Vec<AttributeData>,
+    pub warnings: Vec<&'static str>,
 }
 
 /// What a typed text is for.
@@ -143,6 +144,7 @@ enum Target {
     Attribute(AttributeId),
     Parameter(AttributeId, Parameter),
     Association(AssociationId),
+    Role(AssociationId, usize),
 }
 
 #[derive(Default)]
@@ -215,8 +217,9 @@ impl Controller {
         let model = self.editor.model();
         model
             .entities
-            .values()
-            .map(|entity| EntityData {
+            .iter()
+            .map(|(id, entity)| EntityData {
+                warnings: model.entity_warnings(id).iter().map(warning).collect(),
                 name: entity.name.clone(),
                 position: entity.position,
                 attributes: entity
@@ -268,19 +271,29 @@ impl Controller {
         }
     }
 
-    fn attribute_at(&self, index: i32) -> Option<AttributeId> {
-        let entity = self.editor.model().entities.get(self.selected?)?;
-        entity.attributes.get(usize::try_from(index).ok()?).copied()
+    /// The attributes of the selected entity or association.
+    fn selected_attributes(&self) -> Option<&[AttributeId]> {
+        let model = self.editor.model();
+        match self.selected_association {
+            Some(id) => Some(&model.associations.get(id)?.attributes),
+            None => Some(&model.entities.get(self.selected?)?.attributes),
+        }
     }
 
-    /// The first attribute of an entity is its identifier.
+    fn attribute_at(&self, index: i32) -> Option<AttributeId> {
+        let rank = usize::try_from(index).ok()?;
+        self.selected_attributes()?.get(rank).copied()
+    }
+
+    /// The first attribute of an entity is its identifier. An association has
+    /// none.
     pub fn add_attribute(&mut self) {
         self.commit_draft();
         let model = self.editor.model();
-        let Some(entity) = self.selected else { return };
-        let Some(first) = model.entities.get(entity).map(|e| e.attributes.is_empty()) else {
+        let Some(listed) = self.selected_attributes() else {
             return;
         };
+        let first = self.selected.is_some() && listed.is_empty();
         let (number, name) = (self.last_attribute_number + 1..)
             .map(|number| (number, format!("attribut_{number}")))
             .find(|(_, name)| {
@@ -307,7 +320,11 @@ impl Controller {
             complement: String::new(),
             comment: String::new(),
         };
-        self.added = self.execute(AddAttribute::new(entity, attribute));
+        self.added = match (self.selected_association, self.selected) {
+            (Some(id), _) => self.execute(AddAssociationAttribute::new(id, attribute)),
+            (None, Some(id)) => self.execute(AddAttribute::new(id, attribute)),
+            (None, None) => None,
+        };
     }
 
     pub fn delete_attribute(&mut self, index: i32) {
@@ -465,6 +482,13 @@ impl Controller {
                     self.execute(RenameAssociation::new(id, name));
                 }
             }
+            Target::Role(id, leg) => {
+                let model = self.editor.model();
+                let current = model.associations.get(id).and_then(|a| a.legs.get(leg));
+                if current.is_some_and(|l| l.role.as_deref().unwrap_or_default() != name) {
+                    self.execute(SetRole::new(id, leg, name));
+                }
+            }
         }
     }
 
@@ -551,6 +575,17 @@ fn attribute_data(attribute: &Attribute) -> AttributeData {
     }
 }
 
+fn warning(warning: &Warning) -> &'static str {
+    match warning {
+        Warning::MissingIdentifier => "Cette entité n'a pas d'identifiant.",
+        Warning::NoAssociation => "Cette entité ne participe à aucune association.",
+        Warning::MissingRole => "Association réflexive : nommez le rôle de chaque patte.",
+        Warning::MisplacedAttributes => {
+            "Avec une patte 0,1 ou 1,1, ces attributs appartiennent à son entité."
+        }
+    }
+}
+
 fn explain(error: &CommandError) -> &'static str {
     match error {
         CommandError::EmptyName => "Le nom ne peut pas être vide.",
@@ -560,6 +595,13 @@ fn explain(error: &CommandError) -> &'static str {
         CommandError::InvalidDecimal => {
             "Précision : 1 à 65. Échelle : 2 à 14, sans dépasser la précision."
         }
+        CommandError::IdentificationNotOneOne => {
+            "L'identification relative ne s'applique qu'à une patte 1,1."
+        }
+        CommandError::IdentificationCycle => {
+            "Une identification relative ne peut pas former de cycle."
+        }
+        CommandError::AssociationIdentifier => "Une association n'a pas d'identifiant.",
         _ => "Cette action n'est pas possible.",
     }
 }

@@ -3,7 +3,7 @@
 
 use slotmap::{Key, SlotMap};
 
-use crate::association_commands::check_association_name;
+use crate::association_commands::{check_association_name, check_identification};
 
 use crate::{
     Association, AssociationId, Attribute, AttributeId, DataType, Entity, EntityId, Model, Position,
@@ -33,6 +33,16 @@ pub enum CommandError {
     UnknownAssociation,
     #[error("an association links at least two legs")]
     TooFewLegs,
+    #[error("there is no such leg")]
+    UnknownLeg,
+    #[error("relative identification applies to a 1,1 leg only")]
+    IdentificationNotOneOne,
+    #[error("relative identifications cannot form a cycle")]
+    IdentificationCycle,
+    #[error("the key side can only be chosen for a one-to-one association")]
+    NotOneToOne,
+    #[error("an association has no identifier")]
+    AssociationIdentifier,
     #[error("the weak entity is not linked by the association")]
     UnlinkedWeakEntity,
     #[error("attributes must be added once the association exists")]
@@ -503,6 +513,13 @@ impl Command for UpdateAttribute {
         if !model.attributes.contains_key(self.id) {
             return Err(CommandError::UnknownAttribute);
         }
+        let in_association = model
+            .associations
+            .values()
+            .any(|a| a.attributes.contains(&self.id));
+        if in_association && self.attribute.is_identifier {
+            return Err(CommandError::AssociationIdentifier);
+        }
         check_attribute(model, &self.attribute, Some(self.id))?;
         std::mem::swap(&mut model.attributes[self.id], &mut self.attribute);
         Ok(())
@@ -595,6 +612,9 @@ impl Command for AddAssociation {
                 return Err(CommandError::TooFewLegs);
             }
             check_association_name(model, &association.name, None)?;
+            if let Some(identification) = &association.identification {
+                check_identification(model, association, identification.weak_entity, None)?;
+            }
         }
         Ok(self.0.apply(&mut model.associations))
     }
@@ -626,6 +646,9 @@ impl Command for AddAssociationAttribute {
             return Err(CommandError::UnknownAssociation);
         }
         if let Creation::Pending(attribute) = &self.attribute {
+            if attribute.is_identifier {
+                return Err(CommandError::AssociationIdentifier);
+            }
             check_attribute(model, attribute, None)?;
         }
         let id = self.attribute.apply(&mut model.attributes);

@@ -10,6 +10,28 @@ global Grid {
     }
 }
 
+// Marks an object that breaks a rule, until it is fixed. The panel says which.
+component WarningBadge inherits Rectangle {
+    in property <float> zoom;
+
+    width: 16px * zoom;
+    height: self.width;
+    in property <length> card-width;
+    x: card-width - self.width * 0.7;
+    y: -self.height * 0.3;
+    border-radius: self.width / 2;
+    background: Theme.warning;
+    accessible-role: AccessibleRole.text;
+    accessible-label: "Avertissement";
+
+    Text {
+        text: "!";
+        color: Theme.surface;
+        font-size: 11px * root.zoom;
+        font-weight: 700;
+    }
+}
+
 // A card that can be picked and dragged. Positions are in model units, scaled
 // by `zoom` on screen.
 component Movable inherits Rectangle {
@@ -150,6 +172,8 @@ component EntityCard inherits Movable {
             color: Theme.muted;
         }
     }
+
+    if root.entity.warnings.length > 0: WarningBadge { zoom: root.zoom; card-width: root.width; }
 }
 
 // A rounded box, to be told apart from an entity.
@@ -189,6 +213,7 @@ component AssociationBox inherits Movable {
         font-size: Theme.font * root.zoom;
         color: Theme.text;
     }
+    if root.association.warnings.length > 0: WarningBadge { zoom: root.zoom; card-width: root.width; }
 }
 
 export component Canvas inherits Rectangle {
