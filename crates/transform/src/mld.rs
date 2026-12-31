@@ -13,6 +13,8 @@ pub struct Table {
     pub columns: Vec<Column>,
     /// Names of the columns forming the primary key.
     pub primary_key: Vec<String>,
+    /// The other sets of columns that identify a row, each unique.
+    pub alternate_keys: Vec<Vec<String>>,
     pub foreign_keys: Vec<ForeignKey>,
 }
 

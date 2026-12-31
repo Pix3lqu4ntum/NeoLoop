@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 use neoloop_core::{AttributeId, Entity, Model};
 
-use associations::{EntityTables, foreign_key, identify, is_many, junction_table};
+use associations::{EntityTables, association_table, foreign_key, identify, is_many};
 
 pub use culprit::{Object, culprit};
 pub use mld::{Column, ForeignKey, Mld, Table};
@@ -49,19 +49,21 @@ pub fn to_mld(model: &Model) -> Result<Mld, TransformError> {
         .partition(|a| a.identification.is_some());
     identify(model, identifying, &mut entities)?;
 
-    let (many_to_many, to_one): (Vec<_>, Vec<_>) = others
+    // Only a binary association with a maximum of 1 is folded into an entity
+    // table. A missing leg is reported when the table is built.
+    let (to_one, own_table): (Vec<_>, Vec<_>) = others
         .into_iter()
-        .partition(|a| a.legs.iter().all(|leg| is_many(&leg.cardinality)));
+        .partition(|a| a.legs.len() == 2 && !a.legs.iter().all(|leg| is_many(&leg.cardinality)));
     for association in to_one {
         foreign_key(model, association, &mut entities)?;
     }
-    let junctions = many_to_many
+    let association_tables = own_table
         .into_iter()
-        .map(|association| junction_table(model, association, &entities))
+        .map(|association| association_table(model, association, &entities))
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut tables = entities.tables;
-    tables.extend(junctions);
+    tables.extend(association_tables);
     let mut names = HashSet::new();
     if let Some(table) = tables.iter().find(|t| !names.insert(t.name.as_str())) {
         return Err(TransformError::DuplicateTable(table.name.clone()));
@@ -109,6 +111,7 @@ fn entity_table(model: &Model, entity: &Entity) -> Result<Table, TransformError>
         name: logical_name(&entity.logic_name, &entity.name),
         columns: Vec::new(),
         primary_key: Vec::new(),
+        alternate_keys: Vec::new(),
         foreign_keys: Vec::new(),
     };
     let attributes = entity
@@ -442,5 +445,72 @@ mod tests {
             to_mld(&model),
             Err(TransformError::InvalidIdentification(_))
         ));
+    }
+
+    /// The example of spec 0002: a teacher, a class and a subject.
+    fn teaching(cardinalities: [Cardinality; 3]) -> Model {
+        let mut model = Model::new();
+        entity(&mut model, "Enseignant", &[("id_enseignant", true)]);
+        entity(&mut model, "Classe", &[("code_classe", true)]);
+        entity(&mut model, "Matiere", &[("code_matiere", true)]);
+        let ids: Vec<_> = model.entities.keys().collect();
+        let legs = ids.into_iter().zip(cardinalities);
+        link(
+            &mut model,
+            "Enseigner",
+            legs.map(|(id, cardinality)| leg(id, cardinality, None))
+                .collect(),
+        );
+        let hours = model.attributes.insert(attribute("nb_heures", false));
+        let association = model.associations.keys().next().expect("one");
+        model.associations[association].attributes.push(hours);
+        model
+    }
+
+    #[test]
+    fn a_ternary_association_is_keyed_by_all_its_legs() {
+        use Cardinality::{OneMany, ZeroMany};
+
+        let mld = to_mld(&teaching([ZeroMany, OneMany, ZeroMany])).expect("valid model");
+
+        let table = &mld.tables[3];
+        let names: Vec<_> = table.columns.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["id_enseignant", "code_classe", "code_matiere", "nb_heures"]
+        );
+        assert_eq!(table.primary_key, names[..3]);
+        assert!(table.alternate_keys.is_empty());
+        assert_eq!(table.foreign_keys.len(), 3);
+        assert!(table.columns[..3].iter().all(|c| !c.nullable));
+        assert!(mld.tables[..3].iter().all(|t| t.foreign_keys.is_empty()));
+    }
+
+    #[test]
+    fn each_max_one_leg_of_a_ternary_association_is_a_key() {
+        use Cardinality::{OneOne, ZeroMany, ZeroOne};
+
+        let mld = to_mld(&teaching([ZeroMany, ZeroOne, OneOne])).expect("valid model");
+
+        let table = &mld.tables[3];
+        assert_eq!(table.primary_key, ["code_classe"]);
+        assert_eq!(table.alternate_keys, [["code_matiere"]]);
+        // Kept out of the entity tables, and not nullable.
+        assert!(table.columns[..3].iter().all(|c| !c.nullable));
+        assert!(mld.tables[..3].iter().all(|t| t.foreign_keys.is_empty()));
+    }
+
+    #[test]
+    fn an_identification_through_three_legs_is_rejected() {
+        let (mut model, ids) = entities(&["A", "B", "C"]);
+        identify_by(&mut model, ids[0], ids[1]);
+        let association = model.associations.keys().next().expect("one");
+        let third = leg(ids[2], Cardinality::ZeroMany, None);
+        model.associations[association].legs.push(third);
+
+        assert_eq!(
+            to_mld(&model),
+            Err(TransformError::InvalidIdentification("Identifies".into()))
+        );
     }
 }

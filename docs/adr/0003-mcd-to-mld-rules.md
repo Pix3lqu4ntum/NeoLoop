@@ -1,6 +1,6 @@
 # MCD to MLD rules
 
-- Status: accepted
+- Status: superseded by [0007](0007-nary-association-keys.md)
 - Date: 2026-12-31
 
 ## Context and Problem Statement

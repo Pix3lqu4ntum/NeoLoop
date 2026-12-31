@@ -3,7 +3,7 @@
 use std::{cell::RefCell, rc::Rc};
 
 use neoloop_core::{DataType, IntegerWidth, Model};
-use slint::{ComponentHandle, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use sqlgen::PostgreSql;
 use transform::{Mld, Object, Table, TransformError};
 
@@ -46,7 +46,7 @@ fn explain(error: &TransformError) -> String {
             format!("La table « {table} » aurait deux colonnes nommées « {column} ».")
         }
         TransformError::UnsupportedAssociation(name) => {
-            format!("L'association « {name} » doit relier exactement deux entités.")
+            format!("L'association « {name} » doit relier au moins deux entités.")
         }
         TransformError::InvalidIdentification(name) => {
             format!("L'association « {name} » ne peut pas identifier son entité faible.")
@@ -82,6 +82,13 @@ fn table_view(table: &Table) -> TableView {
     TableView {
         name: table.name.as_str().into(),
         columns: ModelRc::new(VecModel::from(columns)),
+        alternate_keys: ModelRc::new(VecModel::from(
+            table
+                .alternate_keys
+                .iter()
+                .map(|key| format!("Unique : {}", key.join(", ")).into())
+                .collect::<Vec<SharedString>>(),
+        )),
     }
 }
 
@@ -195,5 +202,26 @@ mod tests {
         assert!(columns[0].primary && !columns[0].foreign);
         assert_eq!(columns[0].type_name, "Compteur");
         assert!(!columns[1].primary);
+    }
+
+    #[test]
+    fn a_table_shows_its_alternate_keys() {
+        let mut controller = Controller::default();
+        for _ in 0..3 {
+            controller.create_entity(0.0, 0.0);
+            controller.add_attribute();
+        }
+        controller.pick(0, false);
+        controller.pick(1, false);
+        controller.add_leg(0);
+        controller.pick(2, false);
+        controller.set_cardinality(0, 1);
+        controller.set_cardinality(1, 1);
+        let mld = transform(controller.model()).expect("valid model");
+
+        let keys = table_view(&mld.tables[3]).alternate_keys;
+
+        let keys: Vec<_> = slint::Model::iter(&keys).collect();
+        assert_eq!(keys, ["Unique : attribut_2"]);
     }
 }

@@ -135,6 +135,23 @@ fn model() -> Model {
             (product, ZeroMany, Some("part")),
         ],
     );
+    // Three legs, two of which each determine the others.
+    model.add_association(Association {
+        name: "Ships".into(),
+        logic_name: String::new(),
+        attributes: vec![],
+        legs: [(client, ZeroOne), (order, OneOne), (product, ZeroMany)]
+            .map(|(entity_id, cardinality)| Leg {
+                entity_id,
+                cardinality,
+                role: None,
+                forced_pk_side: None,
+            })
+            .into(),
+        comment: String::new(),
+        position: Default::default(),
+        identification: None,
+    });
     model
 }
 
@@ -164,5 +181,5 @@ fn the_script_runs_on_postgresql() {
         )
         .expect("the tables are listed")
         .get(0);
-    assert_eq!(tables, 7);
+    assert_eq!(tables, 8);
 }
