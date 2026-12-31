@@ -452,3 +452,26 @@ fn new_forgets_the_selected_and_the_half_placed_association() {
     app.window.invoke_answer_prompt(1);
     assert_eq!(associations.get_pending(), -1);
 }
+
+#[test]
+fn the_shortcuts_still_work_after_new_from_a_name_field() {
+    let directory = Directory::new("focus");
+    let app = App::new();
+    app.create();
+    // The name of a new attribute takes the keyboard.
+    app.window.invoke_add_attribute();
+    // The fields of the panel only exist once drawn.
+    app.window
+        .window()
+        .set_size(LogicalSize::new(1200.0, 760.0));
+    app.window.window().take_snapshot().expect("drawn");
+    // Saved, so that New asks nothing.
+    app.will_pick(Some(directory.file("model.neoloop.json")));
+    app.shortcut("s");
+    app.shortcut("n");
+
+    app.will_pick(None);
+    app.shortcut("o");
+
+    assert!(app.dialogs.0.borrow().is_empty());
+}

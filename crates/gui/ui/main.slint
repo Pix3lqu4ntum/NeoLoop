@@ -72,6 +72,8 @@ export component MainWindow inherits Window {
         palette.tool = 0;
         Associations.drag-entity = -1;
         Associations.drag-association = -1;
+        // The focused field may disappear with the previous model.
+        shortcuts.focus();
     }
 
     // The MLD and SQL views cover the canvas: keys must not edit what is hidden.
