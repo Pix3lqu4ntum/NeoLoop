@@ -7,7 +7,7 @@ pub struct Mld {
     pub tables: Vec<Table>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Table {
     pub name: String,
     pub columns: Vec<Column>,
@@ -16,7 +16,7 @@ pub struct Table {
     pub foreign_keys: Vec<ForeignKey>,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Column {
     pub name: String,
     pub data_type: DataType,
@@ -24,10 +24,12 @@ pub struct Column {
     pub unique: bool,
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForeignKey {
     pub columns: Vec<String>,
     /// The referenced table and, in the same order as `columns`, its columns.
     pub table: String,
     pub references: Vec<String>,
+    /// A value of the referenced key appears at most once, as in a one-to-one.
+    pub unique: bool,
 }

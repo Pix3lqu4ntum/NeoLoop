@@ -24,8 +24,9 @@ pub struct Leg {
     pub entity_id: EntityId,
     pub cardinality: Cardinality,
     pub role: Option<String>,
-    /// Only meaningful when both legs of the association have a max
-    /// cardinality of One. Ignored otherwise.
+    /// `Some(true)` asks for the table of this leg's entity to hold the
+    /// foreign key. Only meaningful when both legs of the association have a
+    /// max cardinality of One. Ignored otherwise.
     pub forced_pk_side: Option<bool>,
 }
 

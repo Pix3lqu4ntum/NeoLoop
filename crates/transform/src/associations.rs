@@ -23,7 +23,7 @@ impl EntityTables {
     }
 }
 
-fn is_many(cardinality: &Cardinality) -> bool {
+pub(crate) fn is_many(cardinality: &Cardinality) -> bool {
     matches!(cardinality, Cardinality::ZeroMany | Cardinality::OneMany)
 }
 
@@ -35,7 +35,8 @@ fn add_foreign_key(
     target: &Table,
     role: Option<&str>,
     nullable: bool,
-) -> Result<(), TransformError> {
+    unique: bool,
+) -> Result<Vec<String>, TransformError> {
     let mut columns = Vec::new();
     for referenced in &target.primary_key {
         let source = target
@@ -62,11 +63,12 @@ fn add_foreign_key(
         columns.push(name);
     }
     table.foreign_keys.push(ForeignKey {
-        columns,
+        columns: columns.clone(),
         table: target.name.clone(),
         references: target.primary_key.clone(),
+        unique,
     });
-    Ok(())
+    Ok(columns)
 }
 
 /// A many-to-many association becomes a table keyed by both foreign keys.
@@ -94,11 +96,133 @@ pub(crate) fn junction_table(
     };
     for leg in [left, right] {
         let target = entities.of(leg, association)?;
-        add_foreign_key(&mut table, target, leg.role.as_deref(), false)?;
+        add_foreign_key(&mut table, target, leg.role.as_deref(), false, false)?;
     }
     table.primary_key = table.columns.iter().map(|c| c.name.clone()).collect();
     for column in attribute_columns(model, &association.attributes) {
         push_column(&mut table, column)?;
     }
     Ok(table)
+}
+
+fn binary(association: &Association) -> Result<[&Leg; 2], TransformError> {
+    match association.legs.as_slice() {
+        [left, right] => Ok([left, right]),
+        _ => Err(TransformError::UnsupportedAssociation(
+            association.name.clone(),
+        )),
+    }
+}
+
+/// Migrate the other side of `association` into the table of `holder`: its key
+/// becomes a foreign key, and the association attributes follow it.
+fn migrate(
+    model: &Model,
+    association: &Association,
+    holder: &Leg,
+    target: &Leg,
+    entities: &mut EntityTables,
+) -> Result<Vec<String>, TransformError> {
+    // Cloned because a reflexive association modifies the table it reads.
+    let referenced = entities.of(target, association)?.clone();
+    entities.of(holder, association)?;
+    let table = &mut entities.tables[entities.index[&holder.entity_id]];
+    let optional = holder.cardinality == Cardinality::ZeroOne;
+
+    let columns = add_foreign_key(
+        table,
+        &referenced,
+        target.role.as_deref(),
+        optional,
+        !is_many(&target.cardinality),
+    )?;
+    for mut column in attribute_columns(model, &association.attributes) {
+        column.nullable |= optional;
+        push_column(table, column)?;
+    }
+    Ok(columns)
+}
+
+/// Add the owner key to the primary key of each weak entity, owners first so
+/// that chains of identifications carry the whole key.
+pub(crate) fn identify(
+    model: &Model,
+    mut pending: Vec<&Association>,
+    entities: &mut EntityTables,
+) -> Result<(), TransformError> {
+    let weak = |a: &Association| a.identification.as_ref().map(|i| i.weak_entity);
+
+    while !pending.is_empty() {
+        let ready = pending.iter().position(|association| {
+            association
+                .legs
+                .iter()
+                .filter(|leg| Some(leg.entity_id) != weak(association))
+                .all(|owner| pending.iter().all(|a| weak(a) != Some(owner.entity_id)))
+        });
+        // Nothing is ready when identifications form a cycle.
+        let Some(ready) = ready else {
+            return Err(TransformError::InvalidIdentification(
+                pending[0].name.clone(),
+            ));
+        };
+        let association = pending.remove(ready);
+        let [left, right] = binary(association)?;
+        let (dependent, owner) = if Some(left.entity_id) == weak(association) {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        if Some(dependent.entity_id) != weak(association)
+            || dependent.entity_id == owner.entity_id
+            || dependent.cardinality != Cardinality::OneOne
+        {
+            return Err(TransformError::InvalidIdentification(
+                association.name.clone(),
+            ));
+        }
+        let columns = migrate(model, association, dependent, owner, entities)?;
+        entities.tables[entities.index[&dependent.entity_id]]
+            .primary_key
+            .extend(columns);
+    }
+    Ok(())
+}
+
+/// An association where a side has a maximum of 1 becomes a foreign key in the
+/// table of that side.
+pub(crate) fn foreign_key(
+    model: &Model,
+    association: &Association,
+    entities: &mut EntityTables,
+) -> Result<(), TransformError> {
+    let [left, right] = binary(association)?;
+    let (holder, target) = match (is_many(&left.cardinality), is_many(&right.cardinality)) {
+        (false, true) => (left, right),
+        (true, false) => (right, left),
+        _ => one_to_one_sides(association, left, right)?,
+    };
+    migrate(model, association, holder, target, entities)?;
+    Ok(())
+}
+
+/// The side asked for by `forced_pk_side`, else the mandatory side, else the
+/// first one.
+fn one_to_one_sides<'a>(
+    association: &Association,
+    left: &'a Leg,
+    right: &'a Leg,
+) -> Result<(&'a Leg, &'a Leg), TransformError> {
+    let forced = |leg: &Leg| leg.forced_pk_side == Some(true);
+    let mandatory = |leg: &Leg| leg.cardinality == Cardinality::OneOne;
+
+    match (forced(left), forced(right)) {
+        (true, true) => Err(TransformError::ConflictingForcedSide(
+            association.name.clone(),
+        )),
+        (true, false) => Ok((left, right)),
+        (false, true) => Ok((right, left)),
+        (false, false) if mandatory(right) && !mandatory(left) => Ok((right, left)),
+        (false, false) => Ok((left, right)),
+    }
 }

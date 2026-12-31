@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.5 - It. 4: MCD to MLD
+
+- `transform`: turn entities and binary associations, identifying ones included, into tables, primary keys and foreign keys.
+
 ## v0.0.4 - It. 3: Command engine
 
 - `neoloop-core` (renamed from `core`): undo/redo through an `Editor` and commands to add, rename and remove objects, keeping IDs stable.
