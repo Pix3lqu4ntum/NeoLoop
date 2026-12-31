@@ -134,7 +134,7 @@ export component Ribbon inherits Rectangle {
                     ToolButton { label: "Propriétés"; icon: @image-url("icons/panel.svg"); hint: "Afficher le panneau de propriétés"; active: root.show-properties; hovered-hint <=> root.hint; clicked => { root.show-properties = !root.show-properties; } }
                     ToolButton { label: "État"; icon: @image-url("icons/types.svg"); hint: "Afficher la barre d'état"; active: root.show-status; hovered-hint <=> root.hint; clicked => { root.show-status = !root.show-status; } }
                     ToolButton { label: "MLD textuel"; icon: @image-url("icons/mld.svg"); active: Documents.view == 1; clicked => { Documents.show(1); } hovered-hint <=> root.hint; }
-                    ToolButton { label: "Script SQL"; icon: @image-url("icons/sql.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Script SQL"; icon: @image-url("icons/sql.svg"); active: Documents.view == 2; clicked => { Documents.show(2); } hovered-hint <=> root.hint; }
                     ToolButton { label: "Rubriques"; icon: @image-url("icons/dictionary.svg"); available: false; hovered-hint <=> root.hint; }
                 }
             }
@@ -213,7 +213,7 @@ export component Ribbon inherits Rectangle {
                 title: "Génération";
                 HorizontalLayout {
                     spacing: 2px;
-                    ToolButton { label: "SQL"; icon: @image-url("icons/sql.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "SQL"; icon: @image-url("icons/sql.svg"); hint: "Script PostgreSQL"; active: Documents.view == 2; clicked => { Documents.show(2); } hovered-hint <=> root.hint; }
                     ToolButton { label: "Vérifier"; icon: @image-url("icons/check.svg"); available: false; hovered-hint <=> root.hint; }
                     ToolButton { label: "Dictionnaire"; icon: @image-url("icons/dictionary.svg"); available: false; hovered-hint <=> root.hint; }
                 }

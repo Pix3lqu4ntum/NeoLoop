@@ -8,6 +8,7 @@ license.workspace = true
 neoloop-core = { version = "0.1.0", path = "../core" }
 rfd = "0.18.0"
 slint = { version = "1.19.1", features = ["raw-window-handle-06"] }
+sqlgen = { version = "0.1.0", path = "../sqlgen" }
 transform = { version = "0.1.0", path = "../transform" }
 
 [target.'cfg(target_os = "macos")'.dependencies]

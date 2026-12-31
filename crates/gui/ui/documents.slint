@@ -15,14 +15,19 @@ export struct TableView {
 
 // What the MLD and SQL views show, filled by the application.
 export global Documents {
-    // 0 the MCD, 1 the MLD.
+    // 0 the MCD, 1 the MLD, 2 the SQL script.
     in-out property <int> view;
     // Tables dealt into side by side stacks.
     in property <[[TableView]]> stacks;
+    in property <string> script;
+    // A fixed-width family installed on this system.
+    in property <string> code-font;
     // Why the model cannot be transformed, empty when it can.
     in property <string> problem;
+    in-out property <string> notice;
     callback show(int);
     callback reveal-problem();
+    callback export-script();
 }
 
 component ViewTab inherits Rectangle {
@@ -51,7 +56,33 @@ export component ViewTabs inherits HorizontalLayout {
     spacing: 20px;
     ViewTab { name: "MCD"; index: 0; }
     ViewTab { name: "MLD"; index: 1; }
-    Text { text: "SQL"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
+    ViewTab { name: "SQL"; index: 2; }
+}
+
+component Action inherits Rectangle {
+    in property <string> label;
+    in property <bool> available: true;
+    callback clicked;
+
+    width: caption.preferred-width + 28px;
+    height: 30px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: available && touch.has-hover ? Theme.accent-soft : Theme.surface;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: available;
+    accessible-action-default => { if (self.available) { self.clicked(); } }
+
+    caption := Text {
+        text: root.label;
+        font-size: Theme.font;
+        color: root.available ? Theme.text : Theme.disabled;
+    }
+    touch := TouchArea {
+        clicked => { if (root.available) { root.clicked(); } }
+    }
 }
 
 component TableCard inherits Rectangle {
@@ -118,7 +149,7 @@ component ProblemRow inherits Rectangle {
     }
 }
 
-// The read-only MLD view, laid over the canvas.
+// The read-only MLD and SQL views, laid over the canvas.
 export component DocumentPane inherits Rectangle {
     callback pressed;
 
@@ -138,13 +169,13 @@ export component DocumentPane inherits Rectangle {
         ProblemRow { }
     }
 
-    if Documents.problem == "" && Documents.stacks.length == 0: Text {
+    if Documents.problem == "" && Documents.script == "": Text {
         text: "Le modèle est vide.";
         font-size: Theme.font;
         color: Theme.muted;
     }
 
-    if Documents.problem == "" && Documents.stacks.length > 0: ScrollView {
+    if Documents.problem == "" && Documents.view == 1 && Documents.script != "": ScrollView {
         content-width: max(self.visible-width, tables.preferred-width);
         content-height: max(self.visible-height, tables.preferred-height);
         tables := HorizontalLayout {
@@ -155,6 +186,47 @@ export component DocumentPane inherits Rectangle {
                 spacing: 16px;
                 alignment: start;
                 for table in stack: TableCard { table: table; min-width: 250px; }
+            }
+        }
+    }
+
+    if Documents.problem == "" && Documents.view == 2 && Documents.script != "": VerticalLayout {
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 8px;
+            alignment: start;
+            Action {
+                label: "Copier";
+                clicked => {
+                    code.select-all();
+                    code.copy();
+                    code.clear-selection();
+                    Documents.notice = "Script copié.";
+                }
+            }
+            Action { label: "Exporter SQL"; clicked => { Documents.export-script(); } }
+            Text { text: Documents.notice; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: max(self.visible-width, code.preferred-width + 48px);
+            content-height: max(self.visible-height, code.preferred-height + 32px);
+            code := TextInput {
+                x: 24px;
+                y: 16px;
+                width: code.preferred-width;
+                height: code.preferred-height;
+                text: Documents.script;
+                read-only: true;
+                single-line: false;
+                wrap: no-wrap;
+                font-family: Documents.code-font;
+                text-cursor-width: 0px;
+                font-size: Theme.font;
+                color: Theme.text;
+                selection-background-color: Theme.accent-soft;
+                selection-foreground-color: Theme.text;
             }
         }
     }

@@ -12,7 +12,7 @@ use std::{
 use neoloop_core::{Model, PersistenceError};
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::{MainWindow, View, controller::Controller};
+use crate::{Documents, MainWindow, View, controller::Controller};
 
 pub const EXTENSION: &str = ".neoloop.json";
 
@@ -26,6 +26,8 @@ pub trait Dialogs {
     fn pick_open(&self, window: &slint::Window, picked: Picked);
     /// `current` is the file of the model, if it has one.
     fn pick_save(&self, window: &slint::Window, current: Option<&Path>, picked: Picked);
+    /// Where to write the SQL script.
+    fn pick_export(&self, window: &slint::Window, current: Option<&Path>, picked: Picked);
 }
 
 pub struct NativeDialogs;
@@ -63,6 +65,17 @@ impl Dialogs for NativeDialogs {
             }
         }
         Self::wait(dialog.set_file_name(name).save_file(), picked);
+    }
+
+    fn pick_export(&self, window: &slint::Window, current: Option<&Path>, picked: Picked) {
+        let mut dialog = rfd::AsyncFileDialog::new()
+            .add_filter("Script SQL", &["sql"])
+            .set_parent(&window.window_handle())
+            .set_file_name("modele.sql");
+        if let Some(directory) = current.and_then(Path::parent) {
+            dialog = dialog.set_directory(directory);
+        }
+        Self::wait(dialog.save_file(), picked);
     }
 }
 
@@ -112,6 +125,9 @@ impl Files {
     fn replace(&self, model: Model) {
         if let Some(window) = self.window.upgrade() {
             window.invoke_reset_ui();
+            let documents = window.global::<Documents>();
+            documents.set_view(0);
+            documents.set_notice(Default::default());
         }
         self.update(|c| c.open(model));
     }
@@ -306,6 +322,34 @@ impl Files {
         }
     }
 
+    /// Ask where to write the SQL script shown, then write it.
+    fn export(self: &Rc<Self>) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        if self.is_blocked() {
+            return;
+        }
+        let script = window.global::<Documents>().get_script();
+        self.document.borrow_mut().picking = true;
+        self.show();
+        let current = self.document.borrow().path.clone();
+        let files = self.clone();
+        self.dialogs.pick_export(
+            window.window(),
+            current.as_deref(),
+            Box::new(move |picked| {
+                files.document.borrow_mut().picking = false;
+                files.show();
+                let (Some(path), Some(window)) = (picked, files.window.upgrade()) else {
+                    return;
+                };
+                let notice = write_script(&path, &script);
+                window.global::<Documents>().set_notice(notice.into());
+            }),
+        );
+    }
+
     fn answer(self: &Rc<Self>, choice: i32) {
         let Some(question) = self.document.borrow_mut().question.take() else {
             return;
@@ -368,6 +412,10 @@ pub fn connect(
     window.on_save_document_as(move || shared.save_as_requested());
     let shared = files.clone();
     window.on_answer_prompt(move |choice| shared.answer(choice));
+    let shared = files.clone();
+    window
+        .global::<Documents>()
+        .on_export_script(move || shared.export());
 
     let shared = files.clone();
     window.window().on_close_requested(move || {
@@ -385,6 +433,14 @@ pub fn connect(
 
     files.show();
     files
+}
+
+/// Returns what to tell the user.
+fn write_script(path: &Path, script: &str) -> String {
+    match std::fs::write(path, script) {
+        Ok(()) => format!("Script exporté dans {}", path.display()),
+        Err(error) => format!("Export impossible : {error}"),
+    }
 }
 
 fn document_name(path: Option<&Path>) -> String {
@@ -437,6 +493,21 @@ fn explain(error: &PersistenceError) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_script_is_written_to_the_chosen_file() {
+        let path = std::env::temp_dir().join(format!("neoloop-{}.sql", std::process::id()));
+
+        let notice = write_script(&path, "CREATE TABLE t ();\n");
+
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "CREATE TABLE t ();\n"
+        );
+        assert!(notice.starts_with("Script exporté"));
+        std::fs::remove_file(path).unwrap();
+        assert!(write_script(Path::new(""), "").starts_with("Export impossible"));
+    }
 
     #[test]
     fn a_saved_file_always_ends_with_the_extension() {

@@ -26,6 +26,17 @@ enforced by the compiler, not just convention — keep it that way.
 3. Build everything: `cargo build --workspace`
 4. Run the tests: `cargo test --workspace`
 
+One test runs the exported SQL on a real PostgreSQL with PostGIS. It is skipped
+unless `NEOLOOP_TEST_DATABASE_URL` is set. It works inside a transaction that
+is rolled back.
+
+```sh
+docker run --rm -d --name neoloop-postgres -e POSTGRES_PASSWORD=postgres \
+  -p 127.0.0.1:55432:5432 postgis/postgis:17-3.5
+NEOLOOP_TEST_DATABASE_URL=postgres://postgres:postgres@localhost:55432/postgres \
+  cargo test -p sqlgen --test execution
+```
+
 On Linux, Slint needs a few system libraries:
 
 sudo apt-get install libxkbcommon-dev libxcb1-dev libx11-dev libgl1-mesa-dev libfontconfig-dev

@@ -1,15 +1,24 @@
-//! The MLD view: derived from the model, never edited.
+//! The MLD and SQL views: derived from the model, never edited.
 
 use std::{cell::RefCell, rc::Rc};
 
 use neoloop_core::{DataType, IntegerWidth, Model};
 use slint::{ComponentHandle, ModelRc, VecModel};
+use sqlgen::PostgreSql;
 use transform::{Mld, Object, Table, TransformError};
 
 use crate::controller::{Controller, type_name};
 use crate::{ColumnView, Documents, MainWindow, TableView, View};
 
 const STACKS: usize = 3;
+
+const CODE_FONT: &str = if cfg!(target_os = "macos") {
+    "Menlo"
+} else if cfg!(windows) {
+    "Consolas"
+} else {
+    "DejaVu Sans Mono"
+};
 
 /// The model cannot be transformed.
 #[derive(Debug)]
@@ -103,12 +112,15 @@ pub(crate) fn refresh(window: &MainWindow, controller: &Controller) {
         Ok(mld) => (mld, String::new()),
         Err(problem) => (Mld { tables: Vec::new() }, problem.message),
     };
+    let script = sqlgen::generate(&mld, &PostgreSql);
     documents.set_stacks(stacks(&mld));
+    documents.set_script(script.into());
     documents.set_problem(problem.into());
 }
 
 pub(crate) fn connect(window: &MainWindow, state: &Rc<RefCell<(Controller, View)>>) {
     let documents = window.global::<Documents>();
+    documents.set_code_font(CODE_FONT.into());
 
     let (weak, shared) = (window.as_weak(), state.clone());
     documents.on_show(move |view_index| {
@@ -117,6 +129,7 @@ pub(crate) fn connect(window: &MainWindow, state: &Rc<RefCell<(Controller, View)
         controller.commit_draft();
         let documents = window.global::<Documents>();
         documents.set_view(view_index);
+        documents.set_notice(Default::default());
         view.refresh(&window, controller);
     });
 

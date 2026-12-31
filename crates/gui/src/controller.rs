@@ -221,10 +221,6 @@ impl Controller {
             .collect()
     }
 
-    pub fn model(&self) -> &neoloop_core::Model {
-        self.editor.model()
-    }
-
     pub fn selected_index(&self) -> Option<usize> {
         let selected = self.selected?;
         self.ids().iter().position(|&id| id == selected)

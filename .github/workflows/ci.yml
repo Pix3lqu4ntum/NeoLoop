@@ -51,6 +51,20 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+    # The exported SQL is run on a real server. Services only exist on Linux:
+    # an empty image starts none, and the test then skips.
+    services:
+      postgres:
+        image: ${{ matrix.os == 'ubuntu-latest' && 'postgis/postgis:17-3.5' || '' }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -66,3 +80,5 @@ jobs:
 
       - name: Run tests
         run: cargo test --workspace --all-targets
+        env:
+          NEOLOOP_TEST_DATABASE_URL: ${{ matrix.os == 'ubuntu-latest' && 'postgres://postgres:postgres@localhost:5432/postgres' || '' }}

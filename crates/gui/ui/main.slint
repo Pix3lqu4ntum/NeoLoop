@@ -69,7 +69,7 @@ export component MainWindow inherits Window {
         palette.tool = 0;
     }
 
-    // The MLD view covers the canvas: keys must not edit what is hidden.
+    // The MLD and SQL views cover the canvas: keys must not edit what is hidden.
     property <int> view: Documents.view;
     changed view => { shortcuts.focus(); }
 
@@ -91,6 +91,7 @@ export component MainWindow inherits Window {
                 if (event.text == "s" && !event.modifiers.shift) { root.save-document(); return accept; }
                 if (event.text == "S" || event.text == "s") { root.save-document-as(); return accept; }
                 if (event.text == "q") { root.quit(); return accept; }
+                if (root.view != 0 && (event.text == "z" || event.text == "Z" || event.text == "y")) { return reject; }
                 if (event.text == "z" && !event.modifiers.shift) { root.undo(); return accept; }
                 if (event.text == "Z" || event.text == "z" || event.text == "y") { root.redo(); return accept; }
                 if (event.text == "+" || event.text == "=") { canvas.zoom-to(canvas.zoom * 1.2); return accept; }
@@ -111,8 +112,8 @@ export component MainWindow inherits Window {
             zoom-in => { canvas.zoom-to(canvas.zoom * 1.2); }
             zoom-out => { canvas.zoom-to(canvas.zoom / 1.2); }
             zoom-reset => { canvas.zoom-to(1); }
-            can-undo: root.can-undo;
-            can-redo: root.can-redo;
+            can-undo: root.view == 0 && root.can-undo;
+            can-redo: root.view == 0 && root.can-redo;
             can-delete: root.view == 0 && canvas.selected >= 0;
             undo => { root.undo(); }
             redo => { root.redo(); }

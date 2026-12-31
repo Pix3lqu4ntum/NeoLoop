@@ -14,7 +14,7 @@ use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model as _, SharedString};
 
 use super::files::{Dialogs, Files, Picked, connect as connect_files};
-use super::{Controller, MainWindow, View, connect};
+use super::{Controller, Documents, MainWindow, View, connect};
 
 struct Headless;
 
@@ -40,6 +40,10 @@ impl Dialogs for Scripted {
     }
 
     fn pick_save(&self, _: &slint::Window, _: Option<&Path>, picked: Picked) {
+        self.answer(picked);
+    }
+
+    fn pick_export(&self, _: &slint::Window, _: Option<&Path>, picked: Picked) {
         self.answer(picked);
     }
 }
@@ -359,6 +363,7 @@ fn new_and_open_start_from_the_selection_tool_with_nothing_selected() {
             .window()
             .dispatch_event(WindowEvent::KeyPressed { text: "e".into() });
         assert_eq!(app.window.get_tool(), 1);
+        app.window.global::<Documents>().invoke_show(1);
 
         if open {
             app.will_pick(Some(path.clone()));
@@ -372,5 +377,37 @@ fn new_and_open_start_from_the_selection_tool_with_nothing_selected() {
         assert_eq!(app.entities(), 0);
         assert_eq!(app.window.get_tool(), 0);
         assert_eq!(app.window.get_selected(), -1);
+        assert_eq!(app.window.global::<Documents>().get_view(), 0);
     }
+}
+
+#[test]
+fn the_hidden_canvas_is_not_edited_and_the_file_shortcuts_still_work() {
+    let directory = Directory::new("hidden");
+    let path = directory.file("model.neoloop.json");
+    let app = App::new();
+    app.create();
+    app.window.global::<Documents>().invoke_show(1);
+
+    app.shortcut("z");
+    assert_eq!(app.entities(), 1);
+
+    app.will_pick(Some(path.clone()));
+    app.shortcut("s");
+    assert!(path.exists());
+}
+
+#[test]
+fn the_script_is_exported_to_the_chosen_file() {
+    let directory = Directory::new("export");
+    let path = directory.file("model.sql");
+    let app = App::new();
+    app.create();
+    app.window.invoke_add_attribute();
+    app.window.global::<Documents>().invoke_show(2);
+
+    app.will_pick(Some(path.clone()));
+    app.window.global::<Documents>().invoke_export_script();
+
+    assert!(fs::read_to_string(&path).unwrap().contains("CREATE TABLE"));
 }

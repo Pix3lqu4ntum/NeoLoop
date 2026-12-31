@@ -10,3 +10,4 @@ transform = { version = "0.1.0", path = "../transform" }
 
 [dev-dependencies]
 insta = "1.49.0"
+postgres = "0.19.15"
