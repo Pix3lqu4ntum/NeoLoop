@@ -6,7 +6,7 @@ use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferTyp
 use slint::platform::{Clipboard, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, SharedString};
 
-use super::{Controller, Documents, MainWindow, View, connect};
+use super::{Associations, Controller, Documents, MainWindow, View, connect};
 
 thread_local! {
     static CLIPBOARD: RefCell<String> = const { RefCell::new(String::new()) };
@@ -248,5 +248,40 @@ fn escape_forgets_the_first_entity() {
 
     assert!(app.state.borrow().0.associations().is_empty());
     app.drag(app.handle(0), (0.0, 0.0));
+    assert_eq!(app.state.borrow().0.associations().len(), 1);
+}
+
+#[test]
+fn clicking_a_problem_about_an_association_selects_it() {
+    let app = linked();
+    for entity in 0..2 {
+        app.window.invoke_select(entity);
+        app.window.invoke_add_attribute();
+    }
+    // The junction table would take the name of an entity.
+    app.window.global::<Associations>().invoke_select(0);
+    app.window.invoke_draft_name("Entité 2".into());
+    app.window.invoke_commit_name();
+    app.window.invoke_select(-1);
+    let documents = app.window.global::<Documents>();
+    documents.invoke_show(1);
+    assert!(!documents.get_problem().is_empty());
+
+    // The only row of the list.
+    app.drag((600.0, 172.0), (0.0, 0.0));
+
+    assert_eq!(documents.get_view(), 0);
+    assert_eq!(app.state.borrow().0.selected_association(), Some(0));
+    assert_eq!(app.window.global::<Associations>().get_selected(), 0);
+}
+
+#[test]
+fn a_hidden_association_is_not_deleted() {
+    let app = linked();
+    app.window.global::<Associations>().invoke_select(0);
+    app.window.global::<Documents>().invoke_show(1);
+
+    app.press_key(Key::Delete);
+
     assert_eq!(app.state.borrow().0.associations().len(), 1);
 }

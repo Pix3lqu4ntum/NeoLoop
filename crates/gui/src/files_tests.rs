@@ -14,7 +14,7 @@ use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model as _, SharedString};
 
 use super::files::{Dialogs, Files, Picked, connect as connect_files};
-use super::{Controller, Documents, MainWindow, View, connect};
+use super::{Associations, Controller, Documents, MainWindow, View, connect};
 
 struct Headless;
 
@@ -410,4 +410,45 @@ fn the_script_is_exported_to_the_chosen_file() {
     app.window.global::<Documents>().invoke_export_script();
 
     assert!(fs::read_to_string(&path).unwrap().contains("CREATE TABLE"));
+}
+
+#[test]
+fn association_edits_are_unsaved_changes() {
+    let directory = Directory::new("association");
+    let app = App::new();
+    app.create();
+    app.will_pick(Some(directory.file("model.neoloop.json")));
+    app.shortcut("s");
+    let associations = app.window.global::<Associations>();
+
+    // A reflexive association.
+    associations.invoke_pick(0, false);
+    associations.invoke_pick(0, false);
+    assert!(app.window.get_modified());
+
+    app.shortcut("s");
+    assert!(!app.window.get_modified());
+    associations.invoke_set_cardinality(0, 1);
+    assert!(app.window.get_modified());
+}
+
+#[test]
+fn new_forgets_the_selected_and_the_half_placed_association() {
+    let app = App::new();
+    let associations = app.window.global::<Associations>();
+    app.create();
+    associations.invoke_pick(0, false);
+    associations.invoke_pick(0, false);
+    assert_eq!(associations.get_selected(), 0);
+
+    app.window.invoke_new_document();
+    app.window.invoke_answer_prompt(1);
+    assert_eq!(associations.get_selected(), -1);
+
+    app.create();
+    associations.invoke_pick(0, false);
+    assert_eq!(associations.get_pending(), 0);
+    app.window.invoke_new_document();
+    app.window.invoke_answer_prompt(1);
+    assert_eq!(associations.get_pending(), -1);
 }

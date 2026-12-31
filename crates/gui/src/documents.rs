@@ -141,13 +141,24 @@ pub(crate) fn connect(window: &MainWindow, state: &Rc<RefCell<(Controller, View)
         let Err(problem) = transform(model) else {
             return;
         };
-        // Associations cannot be selected yet: only the MCD is shown.
-        let index = match problem.object {
-            Some(Object::Entity(id)) => model.entities.keys().position(|other| other == id),
-            _ => None,
+        let rank = |found: Option<usize>| found.map_or(-1, |index| index as i32);
+        let (entity, association) = match problem.object {
+            Some(Object::Entity(id)) => (
+                rank(model.entities.keys().position(|other| other == id)),
+                -1,
+            ),
+            Some(Object::Association(id)) => (
+                -1,
+                rank(model.associations.keys().position(|other| other == id)),
+            ),
+            None => (-1, -1),
         };
         window.global::<Documents>().set_view(0);
-        controller.select(index.map_or(-1, |index| index as i32));
+        if association >= 0 {
+            controller.select_association(association);
+        } else {
+            controller.select(entity);
+        }
         view.refresh(&window, controller);
     });
 }

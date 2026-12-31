@@ -6,6 +6,8 @@
 - `core`: a failed save keeps the previous file.
 - `gui`: read-only MLD and SQL views, with copy and "Exporter SQL". A model that cannot be transformed is explained, and the problem selects the object.
 - `sqlgen`: the script creates the PostGIS extension when a column needs it. It is tested against PostgreSQL.
+- `gui`: create, move and delete associations, with cardinalities, roles, attributes, relative identification and warnings on the diagram.
+- `core`: commands to edit associations, and the warned Merise rules.
 
 ## v0.0.9 - It. 9: Attributes
 
