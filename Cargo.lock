@@ -3,15 +3,6 @@
 version = 4
 
 [[package]]
-name = "core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "slotmap",
-]
-
-[[package]]
 name = "gui"
 version = "0.1.0"
 
@@ -34,6 +25,16 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "neoloop-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "slotmap",
+ "thiserror",
+]
 
 [[package]]
 name = "proc-macro2"
@@ -118,6 +119,27 @@ checksum = "eb102dd243519ded5f695c9d8e4dcf10756668fc35e65f6ed224d41b6f616c01"
 dependencies = [
  "proc-macro2",
  "quote",
+ "unicode-ident",
+]
+
+[[package]]
+name = "thiserror"
+version = "2.0.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4dc5c747d4823c24c0773989248e657999da4f3e6eba09d54d797c5f3f74dced"
+dependencies = [
+ "thiserror-impl",
+]
+
+[[package]]
+name = "thiserror-impl"
+version = "2.0.28"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "285a655135c72c8fd80c76908cedb9aeff76faef0b3dc113efee16578a50aa0d"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
  "unicode-ident",
 ]
 
