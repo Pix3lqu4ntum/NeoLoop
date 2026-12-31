@@ -73,6 +73,15 @@ git commit -s -m "your message"
 
 Look for issues labeled `good first issue` if you're new to the project.
 
+## Releasing
+
+1. Set the version in the root `Cargo.toml` and add its section to `CHANGELOG.md`.
+2. Once merged, push the tag `vX.Y.Z`, which must match that version.
+3. The release workflow creates a draft release with the downloads. Try them, then publish it.
+
+The workflow also runs on pull requests that touch packaging or the GUI, and can
+be started by hand, to build the downloads without releasing.
+
 ## License
 
 This project is licensed under GPLv3. By submitting a contribution, you

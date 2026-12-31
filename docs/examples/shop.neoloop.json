@@ -1,0 +1,307 @@
+{
+  "version": 1,
+  "model": {
+    "entities": [
+      {
+        "value": null,
+        "version": 0
+      },
+      {
+        "value": {
+          "name": "Client",
+          "logic_name": "",
+          "attributes": [
+            {
+              "idx": 1,
+              "version": 1
+            },
+            {
+              "idx": 2,
+              "version": 1
+            },
+            {
+              "idx": 3,
+              "version": 1
+            }
+          ],
+          "comment": "",
+          "is_fictitious": false,
+          "position": {
+            "x": 60,
+            "y": 80
+          }
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "name": "Commande",
+          "logic_name": "",
+          "attributes": [
+            {
+              "idx": 4,
+              "version": 1
+            },
+            {
+              "idx": 5,
+              "version": 1
+            }
+          ],
+          "comment": "",
+          "is_fictitious": false,
+          "position": {
+            "x": 560,
+            "y": 80
+          }
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "name": "Produit",
+          "logic_name": "",
+          "attributes": [
+            {
+              "idx": 6,
+              "version": 1
+            },
+            {
+              "idx": 7,
+              "version": 1
+            },
+            {
+              "idx": 8,
+              "version": 1
+            }
+          ],
+          "comment": "",
+          "is_fictitious": false,
+          "position": {
+            "x": 560,
+            "y": 360
+          }
+        },
+        "version": 1
+      }
+    ],
+    "attributes": [
+      {
+        "value": null,
+        "version": 0
+      },
+      {
+        "value": {
+          "conceptual_name": "id_client",
+          "logic_name": "",
+          "data_type": "Counter",
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": true,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "conceptual_name": "nom_client",
+          "logic_name": "",
+          "data_type": {
+            "Variable": {
+              "length": 50,
+              "collation": null
+            }
+          },
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": false,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "conceptual_name": "email",
+          "logic_name": "",
+          "data_type": {
+            "Variable": {
+              "length": 255,
+              "collation": null
+            }
+          },
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": false,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "conceptual_name": "id_commande",
+          "logic_name": "",
+          "data_type": "Counter",
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": true,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "conceptual_name": "date_commande",
+          "logic_name": "",
+          "data_type": "Date",
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": false,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "conceptual_name": "id_produit",
+          "logic_name": "",
+          "data_type": "Counter",
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": true,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "conceptual_name": "libelle",
+          "logic_name": "",
+          "data_type": {
+            "Variable": {
+              "length": 100,
+              "collation": null
+            }
+          },
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": false,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "conceptual_name": "prix",
+          "logic_name": "",
+          "data_type": "Monetary",
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": false,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "conceptual_name": "quantite",
+          "logic_name": "",
+          "data_type": {
+            "Integer": "Bits32"
+          },
+          "is_nullable": false,
+          "is_unique": false,
+          "is_identifier": false,
+          "complement": "",
+          "comment": ""
+        },
+        "version": 1
+      }
+    ],
+    "associations": [
+      {
+        "value": null,
+        "version": 0
+      },
+      {
+        "value": {
+          "name": "passer",
+          "logic_name": "",
+          "attributes": [],
+          "legs": [
+            {
+              "entity_id": {
+                "idx": 1,
+                "version": 1
+              },
+              "cardinality": "ZeroMany",
+              "role": null,
+              "forced_pk_side": null
+            },
+            {
+              "entity_id": {
+                "idx": 2,
+                "version": 1
+              },
+              "cardinality": "OneOne",
+              "role": null,
+              "forced_pk_side": null
+            }
+          ],
+          "comment": "",
+          "identification": null,
+          "position": {
+            "x": 330,
+            "y": 100
+          }
+        },
+        "version": 1
+      },
+      {
+        "value": {
+          "name": "contenir",
+          "logic_name": "",
+          "attributes": [
+            {
+              "idx": 9,
+              "version": 1
+            }
+          ],
+          "legs": [
+            {
+              "entity_id": {
+                "idx": 2,
+                "version": 1
+              },
+              "cardinality": "OneMany",
+              "role": null,
+              "forced_pk_side": null
+            },
+            {
+              "entity_id": {
+                "idx": 3,
+                "version": 1
+              },
+              "cardinality": "ZeroMany",
+              "role": null,
+              "forced_pk_side": null
+            }
+          ],
+          "comment": "",
+          "identification": null,
+          "position": {
+            "x": 570,
+            "y": 230
+          }
+        },
+        "version": 1
+      }
+    ]
+  }
+}
