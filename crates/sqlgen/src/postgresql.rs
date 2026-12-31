@@ -1,4 +1,5 @@
 use neoloop_core::{DataType, IntegerWidth};
+use transform::Mld;
 
 use crate::Dialect;
 
@@ -6,6 +7,20 @@ use crate::Dialect;
 pub struct PostgreSql;
 
 impl Dialect for PostgreSql {
+    fn prelude(&self, mld: &Mld) -> Option<String> {
+        fn spatial(data_type: &DataType) -> bool {
+            match data_type {
+                DataType::Geometry | DataType::Geography => true,
+                DataType::Array(item) => spatial(item),
+                _ => false,
+            }
+        }
+        let mut columns = mld.tables.iter().flat_map(|table| &table.columns);
+        columns
+            .any(|column| spatial(&column.data_type))
+            .then(|| "CREATE EXTENSION IF NOT EXISTS postgis;\n".into())
+    }
+
     fn column_type(&self, data_type: &DataType, generated: bool) -> String {
         let sized = |name: &str, length: Option<u32>| match length {
             Some(length) => format!("{name}({length})"),

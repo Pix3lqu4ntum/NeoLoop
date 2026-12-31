@@ -3,16 +3,24 @@
 use std::{cell::RefCell, rc::Rc};
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
+use slint::platform::{Clipboard, Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, SharedString};
 
-use super::{Controller, MainWindow, View, connect};
+use super::{Controller, Documents, MainWindow, View, connect};
+
+thread_local! {
+    static CLIPBOARD: RefCell<String> = const { RefCell::new(String::new()) };
+}
 
 struct Headless;
 
 impl Platform for Headless {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+    }
+
+    fn set_clipboard_text(&self, text: &str, _: Clipboard) {
+        CLIPBOARD.set(text.to_owned());
     }
 }
 
@@ -150,4 +158,38 @@ fn the_magnet_follows_the_grid_when_zoomed() {
 
     // 50 and 40 pixels are about 42 and 33 model units.
     assert_eq!(app.position(0), (440, 320));
+}
+
+#[test]
+fn a_problem_is_listed_and_clicking_it_selects_the_object() {
+    let app = App::new();
+    app.create_at(app.origin.0 + 100.0, app.origin.1 + 100.0);
+    app.window.invoke_select(-1);
+    let documents = app.window.global::<Documents>();
+
+    documents.invoke_show(2);
+    assert!(documents.get_problem().contains("identifiant"));
+    assert_eq!(documents.get_script(), "");
+
+    // The only row of the list.
+    app.drag((600.0, 172.0), (0.0, 0.0));
+    assert_eq!(documents.get_view(), 0);
+    assert_eq!(app.window.get_selected(), 0);
+}
+
+#[test]
+fn keys_do_not_edit_the_hidden_canvas_and_the_script_can_be_copied() {
+    let app = App::new();
+    app.create_at(app.origin.0 + 100.0, app.origin.1 + 100.0);
+    app.window.invoke_add_attribute();
+    let documents = app.window.global::<Documents>();
+
+    documents.invoke_show(2);
+    app.press_key(Key::Delete);
+    assert_eq!(app.state.borrow().0.entities().len(), 1);
+
+    // The "Copier" button.
+    app.drag((30.0, 129.0), (0.0, 0.0));
+    CLIPBOARD.with_borrow(|text| assert!(text.starts_with("CREATE TABLE")));
+    assert_eq!(documents.get_notice(), "Script copié.");
 }

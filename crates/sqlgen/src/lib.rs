@@ -20,16 +20,18 @@ pub trait Dialect {
     fn quote_collation(&self, collation: &str) -> String {
         format!("COLLATE {}", self.quote(collation))
     }
+
+    /// A statement the script needs before any table, if any.
+    fn prelude(&self, _mld: &Mld) -> Option<String> {
+        None
+    }
 }
 
 /// Tables are all created before the foreign keys are added, so that their
 /// order does not matter and they may reference each other.
 pub fn generate(mld: &Mld, dialect: &impl Dialect) -> String {
-    let mut statements: Vec<String> = mld
-        .tables
-        .iter()
-        .map(|table| create_table(table, dialect))
-        .collect();
+    let mut statements: Vec<String> = dialect.prelude(mld).into_iter().collect();
+    statements.extend(mld.tables.iter().map(|table| create_table(table, dialect)));
     for table in &mld.tables {
         for key in &table.foreign_keys {
             statements.push(add_foreign_key(table, key, dialect));

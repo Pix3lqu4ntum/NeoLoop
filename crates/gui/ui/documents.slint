@@ -1,0 +1,233 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export struct ColumnView {
+    name: string,
+    type-name: string,
+    primary: bool,
+    foreign: bool,
+}
+
+export struct TableView {
+    name: string,
+    columns: [ColumnView],
+}
+
+// What the MLD and SQL views show, filled by the application.
+export global Documents {
+    // 0 the MCD, 1 the MLD, 2 the SQL script.
+    in-out property <int> view;
+    // Tables dealt into side by side stacks.
+    in property <[[TableView]]> stacks;
+    in property <string> script;
+    // A fixed-width family installed on this system.
+    in property <string> code-font;
+    // Why the model cannot be transformed, empty when it can.
+    in property <string> problem;
+    in-out property <string> notice;
+    callback show(int);
+    callback reveal-problem();
+    callback export-script();
+}
+
+component ViewTab inherits Rectangle {
+    in property <string> name;
+    in property <int> index;
+
+    width: label.preferred-width;
+    accessible-role: AccessibleRole.tab;
+    accessible-label: name;
+    accessible-action-default => { Documents.show(root.index); }
+    label := Text {
+        height: parent.height;
+        text: root.name;
+        vertical-alignment: center;
+        font-size: Theme.font;
+        font-weight: Documents.view == root.index ? 700 : 400;
+        color: Documents.view == root.index ? Theme.accent : Theme.text;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Documents.show(root.index); }
+    }
+}
+
+export component ViewTabs inherits HorizontalLayout {
+    spacing: 20px;
+    ViewTab { name: "MCD"; index: 0; }
+    ViewTab { name: "MLD"; index: 1; }
+    ViewTab { name: "SQL"; index: 2; }
+}
+
+component Action inherits Rectangle {
+    in property <string> label;
+    in property <bool> available: true;
+    callback clicked;
+
+    width: caption.preferred-width + 28px;
+    height: 30px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: available && touch.has-hover ? Theme.accent-soft : Theme.surface;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-enabled: available;
+    accessible-action-default => { if (self.available) { self.clicked(); } }
+
+    caption := Text {
+        text: root.label;
+        font-size: Theme.font;
+        color: root.available ? Theme.text : Theme.disabled;
+    }
+    touch := TouchArea {
+        clicked => { if (root.available) { root.clicked(); } }
+    }
+}
+
+component TableCard inherits Rectangle {
+    in property <TableView> table;
+
+    background: Theme.surface;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        Text { text: root.table.name; font-size: 14px; font-weight: 700; color: Theme.text; }
+        Rectangle { height: 1px; background: Theme.border; }
+        for column in root.table.columns: HorizontalLayout {
+            spacing: 24px;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+                label := Text {
+                    text: (column.foreign ? "#" : "") + column.name;
+                    font-size: Theme.font;
+                    font-weight: column.primary ? 700 : 400;
+                    color: column.primary ? Theme.accent : Theme.text;
+                }
+                // Primary keys are underlined, as identifiers are in the MCD.
+                Rectangle {
+                    height: 1px;
+                    background: column.primary ? Theme.accent : transparent;
+                }
+            }
+            Text {
+                text: column.type-name;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                font-size: Theme.font-small;
+                color: Theme.muted;
+            }
+        }
+    }
+}
+
+component ProblemRow inherits Rectangle {
+    height: 40px;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: #e8590c;
+    background: touch.has-hover ? #fff4e6 : Theme.surface;
+    accessible-role: button;
+    accessible-label: Documents.problem;
+    accessible-action-default => { Documents.reveal-problem(); }
+
+    Text {
+        x: 14px;
+        text: Documents.problem;
+        font-size: Theme.font;
+        color: Theme.text;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Documents.reveal-problem(); }
+    }
+}
+
+// The read-only MLD and SQL views, laid over the canvas.
+export component DocumentPane inherits Rectangle {
+    callback pressed;
+
+    background: Theme.canvas;
+
+    // Keeps clicks from reaching what is hidden underneath.
+    TouchArea {
+        pointer-event(event) => { if (event.kind == PointerEventKind.down) { root.pressed(); } }
+        scroll-event(event) => { accept }
+    }
+
+    if Documents.problem != "": VerticalLayout {
+        padding: 24px;
+        spacing: 12px;
+        alignment: start;
+        Text { text: "Le modèle ne peut pas être transformé. Cliquez sur le problème pour voir l'objet."; font-size: Theme.font; color: Theme.muted; }
+        ProblemRow { }
+    }
+
+    if Documents.problem == "" && Documents.script == "": Text {
+        text: "Le modèle est vide.";
+        font-size: Theme.font;
+        color: Theme.muted;
+    }
+
+    if Documents.problem == "" && Documents.view == 1 && Documents.script != "": ScrollView {
+        content-width: max(self.visible-width, tables.preferred-width);
+        content-height: max(self.visible-height, tables.preferred-height);
+        tables := HorizontalLayout {
+            padding: 24px;
+            spacing: 16px;
+            alignment: start;
+            for stack in Documents.stacks: VerticalLayout {
+                spacing: 16px;
+                alignment: start;
+                for table in stack: TableCard { table: table; min-width: 250px; }
+            }
+        }
+    }
+
+    if Documents.problem == "" && Documents.view == 2 && Documents.script != "": VerticalLayout {
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 8px;
+            alignment: start;
+            Action {
+                label: "Copier";
+                clicked => {
+                    code.select-all();
+                    code.copy();
+                    code.clear-selection();
+                    Documents.notice = "Script copié.";
+                }
+            }
+            Action { label: "Exporter SQL"; clicked => { Documents.export-script(); } }
+            Text { text: Documents.notice; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        ScrollView {
+            vertical-stretch: 1;
+            content-width: max(self.visible-width, code.preferred-width + 48px);
+            content-height: max(self.visible-height, code.preferred-height + 32px);
+            code := TextInput {
+                x: 24px;
+                y: 16px;
+                width: code.preferred-width;
+                height: code.preferred-height;
+                text: Documents.script;
+                read-only: true;
+                single-line: false;
+                wrap: no-wrap;
+                font-family: Documents.code-font;
+                text-cursor-width: 0px;
+                font-size: Theme.font;
+                color: Theme.text;
+                selection-background-color: Theme.accent-soft;
+                selection-foreground-color: Theme.text;
+            }
+        }
+    }
+}

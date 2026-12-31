@@ -1,6 +1,7 @@
 //! MCD to MLD transformation rules.
 
 mod associations;
+mod culprit;
 mod mld;
 
 use std::collections::{HashMap, HashSet};
@@ -9,6 +10,7 @@ use neoloop_core::{AttributeId, Entity, Model};
 
 use associations::{EntityTables, foreign_key, identify, is_many, junction_table};
 
+pub use culprit::{Object, culprit};
 pub use mld::{Column, ForeignKey, Mld, Table};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
