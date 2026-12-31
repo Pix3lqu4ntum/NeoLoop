@@ -7,8 +7,8 @@ mod persistence;
 
 pub use association::{Association, Cardinality, Identification, Leg};
 pub use command::{
-    AddAttribute, AddEntity, Command, CommandError, Editor, RemoveAttribute, RemoveEntity,
-    RenameEntity,
+    AddAssociation, AddAssociationAttribute, AddAttribute, AddEntity, Command, CommandError,
+    Editor, RemoveAssociation, RemoveAttribute, RemoveEntity, RenameAttribute, RenameEntity,
 };
 pub use entity::{Attribute, DataType, Entity, IntegerWidth, TextProperties};
 pub use id::{AssociationId, AttributeId, EntityId};

@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.0.4 - It. 3: Command engine
+
+- `neoloop-core` (renamed from `core`): undo/redo through an `Editor` and commands to add, rename and remove objects, keeping IDs stable.
+- Removing an association, directly or with one of its entities, now removes its attributes.
+
 ## v0.0.3 - It. 2: Persistence
 
 - `core`: save and load models in a versioned JSON format, with typed errors.
