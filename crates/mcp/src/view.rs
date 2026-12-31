@@ -58,7 +58,11 @@ fn warning(warning: Warning) -> &'static str {
     match warning {
         Warning::MissingIdentifier => "the entity has no identifier",
         Warning::NoAssociation => "the entity takes part in no association",
-        Warning::MissingRole => "a reflexive association should name the role of each leg",
+        Warning::MissingRole => "an entity linked several times should name the role of each leg",
+        Warning::DuplicateRole => "the legs of one entity should have different roles",
+        Warning::MaxOneLeg => {
+            "a 0,1 or 1,1 leg among three or more: the association should be decomposed"
+        }
         Warning::MisplacedAttributes => {
             "with a 0,1 or 1,1 leg, the attributes belong to that entity"
         }

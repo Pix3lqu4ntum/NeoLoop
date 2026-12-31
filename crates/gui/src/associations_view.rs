@@ -110,6 +110,7 @@ impl View {
         let rank = |index: Option<usize>| index.map_or(-1, |index| index as i32);
         global.set_selected(rank(controller.selected_association()));
         global.set_pending(rank(controller.linking()));
+        global.set_adding(rank(controller.adding_leg()));
         global.set_key_side(key_side);
     }
 }
@@ -142,6 +143,10 @@ pub fn connect(window: &MainWindow, state: &State) {
     let run = act(window);
     global.on_cancel(move || run(&|c| c.cancel_linking()));
 
+    let run = act(window);
+    global.on_add_leg(move |index| run(&|c| c.add_leg(index)));
+    let run = act(window);
+    global.on_remove_leg(move |leg| run(&|c| c.remove_leg(leg)));
     let run = act(window);
     global.on_set_cardinality(move |leg, choice| run(&|c| c.set_cardinality(leg, choice)));
     let run = act(window);

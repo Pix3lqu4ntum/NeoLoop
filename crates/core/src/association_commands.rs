@@ -75,6 +75,9 @@ pub(crate) fn check_identification(
     if !weak_legs.any(|leg| leg.cardinality == Cardinality::OneOne) {
         return Err(CommandError::IdentificationNotOneOne);
     }
+    if association.legs.len() != 2 {
+        return Err(CommandError::IdentificationNotBinary);
+    }
 
     // Walk up the owners, looking for the weak entity again.
     let owners = |a: &Association, weak: EntityId| -> Vec<EntityId> {
@@ -157,6 +160,94 @@ impl Command for SetCardinality {
 
     fn revert(&mut self, model: &mut Model) {
         self.swap(model);
+    }
+}
+
+/// Link one more entity to an association, with a `0,n` leg.
+pub struct AddLeg {
+    id: AssociationId,
+    entity: EntityId,
+}
+
+impl AddLeg {
+    pub fn new(id: AssociationId, entity: EntityId) -> Self {
+        Self { id, entity }
+    }
+}
+
+impl Command for AddLeg {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        if existing(model, self.id)?.identification.is_some() {
+            return Err(CommandError::IdentifyingAssociation);
+        }
+        if !model.entities.contains_key(self.entity) {
+            return Err(CommandError::UnknownEntity);
+        }
+        model.associations[self.id].legs.push(Leg {
+            entity_id: self.entity,
+            cardinality: Cardinality::ZeroMany,
+            role: None,
+            forced_pk_side: None,
+        });
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        model.associations[self.id].legs.pop();
+    }
+}
+
+/// Unlink one leg of an association that keeps at least two.
+pub struct RemoveLeg {
+    id: AssociationId,
+    rank: usize,
+    /// The leg and, if it was lost with it, the identification.
+    removed: Option<(Leg, Option<Identification>)>,
+}
+
+impl RemoveLeg {
+    pub fn new(id: AssociationId, rank: usize) -> Self {
+        Self {
+            id,
+            rank,
+            removed: None,
+        }
+    }
+}
+
+impl Command for RemoveLeg {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        existing_leg(model, self.id, self.rank)?;
+        let association = &mut model.associations[self.id];
+        if association.legs.len() <= 2 {
+            return Err(CommandError::TooFewLegs);
+        }
+        let leg = association.legs.remove(self.rank);
+        // Only a file written by hand identifies through three legs or more.
+        let legs = &association.legs;
+        let identification = association.identification.take_if(|identification| {
+            !legs.iter().any(|leg| {
+                leg.entity_id == identification.weak_entity
+                    && leg.cardinality == Cardinality::OneOne
+            })
+        });
+        self.removed = Some((leg, identification));
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        let Some((leg, identification)) = self.removed.take() else {
+            return;
+        };
+        let association = &mut model.associations[self.id];
+        association.legs.insert(self.rank, leg);
+        if identification.is_some() {
+            association.identification = identification;
+        }
     }
 }
 
@@ -267,9 +358,10 @@ impl Command for SetKeySide {
 
     fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
         let legs = &existing(model, self.id)?.legs;
-        let one_to_one = legs
-            .iter()
-            .all(|l| matches!(l.cardinality, Cardinality::ZeroOne | Cardinality::OneOne));
+        let one_to_one = legs.len() == 2
+            && legs
+                .iter()
+                .all(|l| matches!(l.cardinality, Cardinality::ZeroOne | Cardinality::OneOne));
         if !one_to_one {
             return Err(CommandError::NotOneToOne);
         }
@@ -497,6 +589,57 @@ mod tests {
             .unwrap();
         editor.undo();
         assert_eq!(editor.model().associations[first].name, "Passe");
+    }
+
+    #[test]
+    fn legs_are_added_and_removed_and_undone() {
+        let (mut editor, entities, links) = chain(3);
+        let link = links[0];
+        let linked = |editor: &Editor| -> Vec<EntityId> {
+            let legs = &editor.model().associations[link].legs;
+            legs.iter().map(|l| l.entity_id).collect()
+        };
+        assert_eq!(
+            editor.execute(RemoveLeg::new(link, 0)),
+            Err(CommandError::TooFewLegs)
+        );
+
+        editor.execute(AddLeg::new(link, entities[2])).unwrap();
+        // The same entity may be linked again.
+        editor.execute(AddLeg::new(link, entities[0])).unwrap();
+        editor.execute(RemoveLeg::new(link, 1)).unwrap();
+        assert_eq!(linked(&editor), [entities[0], entities[2], entities[0]]);
+        editor.undo();
+        assert_eq!(
+            linked(&editor),
+            [entities[0], entities[1], entities[2], entities[0]]
+        );
+        editor.undo();
+        editor.undo();
+        assert_eq!(linked(&editor), [entities[0], entities[1]]);
+        assert!(editor.redo());
+        assert_eq!(linked(&editor), [entities[0], entities[1], entities[2]]);
+    }
+
+    #[test]
+    fn identification_is_limited_to_two_legs() {
+        let (mut editor, entities, links) = chain(3);
+        one_one(&mut editor, links[0], 0);
+        let identify = || SetIdentification::new(links[0], Some(entities[0]));
+        editor.execute(identify()).unwrap();
+        assert_eq!(
+            editor.execute(AddLeg::new(links[0], entities[2])),
+            Err(CommandError::IdentifyingAssociation)
+        );
+
+        editor
+            .execute(SetIdentification::new(links[0], None))
+            .unwrap();
+        editor.execute(AddLeg::new(links[0], entities[2])).unwrap();
+        assert_eq!(
+            editor.execute(identify()),
+            Err(CommandError::IdentificationNotBinary)
+        );
     }
 
     #[test]

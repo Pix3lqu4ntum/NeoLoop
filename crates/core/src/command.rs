@@ -35,6 +35,10 @@ pub enum CommandError {
     TooFewLegs,
     #[error("there is no such leg")]
     UnknownLeg,
+    #[error("relative identification applies to an association of two legs only")]
+    IdentificationNotBinary,
+    #[error("no leg can be added to an identifying association")]
+    IdentifyingAssociation,
     #[error("relative identification applies to a 1,1 leg only")]
     IdentificationNotOneOne,
     #[error("relative identifications cannot form a cycle")]

@@ -48,6 +48,10 @@ component Movable inherits Rectangle {
     // Called once, at the end of a drag.
     callback dropped(float, float);
 
+    // `fixed` when the button went down: the click that completes a link ends
+    // the tool before the pointer is released.
+    property <bool> held-fixed;
+
     out property <bool> dragging;
     out property <float> drag-x;
     out property <float> drag-y;
@@ -94,7 +98,10 @@ component Movable inherits Rectangle {
                 return;
             }
             if (event.button != PointerEventButton.left) { return; }
-            if (event.kind == PointerEventKind.down) { root.picked(); }
+            if (event.kind == PointerEventKind.down) {
+                root.held-fixed = root.fixed;
+                root.picked();
+            }
             if (event.kind == PointerEventKind.up && root.dragging) {
                 let x = root.snapped(root.model-x + root.drag-x);
                 let y = root.snapped(root.model-y + root.drag-y);
@@ -106,7 +113,7 @@ component Movable inherits Rectangle {
             let x = self.mouse-x - self.pressed-x;
             let y = self.mouse-y - self.pressed-y;
             // A hand that trembles while clicking is not a drag.
-            if (!root.fixed && (root.dragging || abs(x / 1px) > 3 || abs(y / 1px) > 3)) {
+            if (!root.held-fixed && (root.dragging || abs(x / 1px) > 3 || abs(y / 1px) > 3)) {
                 root.dragging = true;
                 root.drag-x += x / 1px / root.zoom;
                 root.drag-y += y / 1px / root.zoom;
@@ -268,6 +275,9 @@ export component Canvas inherits Rectangle {
 
     changed tool => { Associations.cancel(); }
 
+    // The next click on an entity links it.
+    property <bool> picking: tool == 2 || Associations.adding >= 0;
+
     pure function placed(position: float) -> float {
         return snap ? Grid.nearest(position) : position;
     }
@@ -315,7 +325,7 @@ export component Canvas inherits Rectangle {
                             root.placed(self.mouse-x / 1px / root.zoom),
                             root.placed(self.mouse-y / 1px / root.zoom));
                         root.tool = 0;
-                    } else if (root.tool != 2) {
+                    } else if (!root.picking || Associations.adding >= 0) {
                         root.selected = -1;
                         root.select(-1);
                     }
@@ -365,10 +375,10 @@ export component Canvas inherits Rectangle {
                 remaining: root.remaining;
                 selected: root.selected == index || Associations.pending == index;
                 snap: root.snap;
-                fixed: root.tool == 2;
+                fixed: root.picking;
                 picked => {
                     root.pressed();
-                    if (root.tool == 2) {
+                    if (root.picking) {
                         // The second click makes the association.
                         if (Associations.pick(index, root.snap)) { root.tool = 0; }
                     } else {
@@ -390,10 +400,14 @@ export component Canvas inherits Rectangle {
                 remaining: root.remaining;
                 selected: Associations.selected == index;
                 snap: root.snap;
-                fixed: root.tool == 2;
+                fixed: root.picking;
                 picked => {
                     root.pressed();
-                    Associations.select(index);
+                    if (root.tool == 2) {
+                        Associations.add-leg(index);
+                    } else {
+                        Associations.select(index);
+                    }
                 }
                 dragged(x, y) => {
                     Associations.drag-association = x == 0 && y == 0 ? -1 : index;

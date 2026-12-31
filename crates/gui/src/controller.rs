@@ -153,14 +153,22 @@ enum Target {
     Role(AssociationId, usize),
 }
 
+/// What the next click on an entity completes.
+#[derive(Clone, Copy)]
+enum Linking {
+    /// A new association, from the first entity clicked.
+    From(EntityId),
+    /// One more leg of an association.
+    Leg(AssociationId),
+}
+
 #[derive(Default)]
 pub struct Controller {
     editor: Editor,
     selected: Option<EntityId>,
     /// At most one of this and `selected` is set.
     selected_association: Option<AssociationId>,
-    /// The first entity clicked with the association tool.
-    linking: Option<EntityId>,
+    linking: Option<Linking>,
     last_association_number: u32,
     /// A text being typed. It keeps the object it was typed for, since the
     /// selection may change before it is applied.
@@ -285,6 +293,7 @@ impl Controller {
     pub fn select(&mut self, index: i32) {
         self.commit_draft();
         self.added = None;
+        self.cancel_adding_leg();
         self.selected = self.id_at(index);
         self.selected_association = None;
         self.stamp += 1;
@@ -644,7 +653,15 @@ fn warning(warning: &Warning) -> &'static str {
     match warning {
         Warning::MissingIdentifier => "Cette entité n'a pas d'identifiant.",
         Warning::NoAssociation => "Cette entité ne participe à aucune association.",
-        Warning::MissingRole => "Association réflexive : nommez le rôle de chaque patte.",
+        Warning::MissingRole => {
+            "Entité liée plusieurs fois : nommez le rôle de chacune de ses pattes."
+        }
+        Warning::DuplicateRole => {
+            "Les pattes d'une même entité doivent avoir des rôles différents."
+        }
+        Warning::MaxOneLeg => {
+            "Patte à cardinalité maximale 1 : cette association doit être décomposée en associations plus petites."
+        }
         Warning::MisplacedAttributes => {
             "Avec une patte 0,1 ou 1,1, ces attributs appartiennent à son entité."
         }
@@ -667,6 +684,11 @@ fn explain(error: &CommandError) -> &'static str {
             "Une identification relative ne peut pas former de cycle."
         }
         CommandError::AssociationIdentifier => "Une association n'a pas d'identifiant.",
+        CommandError::TooFewLegs => "Une association relie au moins deux pattes.",
+        CommandError::IdentificationNotBinary => {
+            "L'identification relative ne s'applique qu'à une association à deux pattes."
+        }
+        CommandError::IdentifyingAssociation => "Retirez d'abord l'identification relative.",
         _ => "Cette action n'est pas possible.",
     }
 }

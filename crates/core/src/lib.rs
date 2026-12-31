@@ -10,7 +10,7 @@ mod warnings;
 
 pub use association::{Association, Cardinality, Identification, Leg};
 pub use association_commands::{
-    RenameAssociation, SetCardinality, SetIdentification, SetKeySide, SetRole,
+    AddLeg, RemoveLeg, RenameAssociation, SetCardinality, SetIdentification, SetKeySide, SetRole,
 };
 pub use command::{
     AddAssociation, AddAssociationAttribute, AddAttribute, AddEntity, Command, CommandError,

@@ -1,7 +1,7 @@
 //! The Merise rules that are only warned about: a model being drawn is often
 //! incomplete, so they are reported on the object until it is fixed.
 
-use crate::{AssociationId, Cardinality, EntityId, Model};
+use crate::{AssociationId, Cardinality, EntityId, Model, command::same_name};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Warning {
@@ -9,8 +9,13 @@ pub enum Warning {
     MissingIdentifier,
     /// An entity takes part in at least one association.
     NoAssociation,
-    /// A reflexive association names the role of each leg.
+    /// An entity holding several legs of an association names the role of each.
     MissingRole,
+    /// These roles differ from each other.
+    DuplicateRole,
+    /// A `0,1` or `1,1` leg among three or more: the association is to be
+    /// decomposed.
+    MaxOneLeg,
     /// With a `0,1` or `1,1` leg, attributes belong to that entity.
     MisplacedAttributes,
 }
@@ -45,16 +50,31 @@ impl Model {
         };
         let legs = &association.legs;
         let mut warnings = Vec::new();
-        let reflexive = legs.iter().enumerate().any(|(rank, leg)| {
-            let mut others = legs.iter().skip(rank + 1);
-            others.any(|other| other.entity_id == leg.entity_id)
+        // The legs sharing their entity with another one, and that other one.
+        let shared = legs.iter().enumerate().flat_map(|(rank, leg)| {
+            let others = legs.iter().skip(rank + 1);
+            others
+                .filter(|other| other.entity_id == leg.entity_id)
+                .map(move |other| (leg, other))
         });
-        if reflexive && legs.iter().any(|leg| leg.role.is_none()) {
+        if shared
+            .clone()
+            .any(|(a, b)| a.role.is_none() || b.role.is_none())
+        {
             warnings.push(Warning::MissingRole);
+        }
+        if shared
+            .clone()
+            .any(|(a, b)| matches!((&a.role, &b.role), (Some(a), Some(b)) if same_name(a, b)))
+        {
+            warnings.push(Warning::DuplicateRole);
         }
         let single = legs
             .iter()
             .any(|l| matches!(l.cardinality, Cardinality::ZeroOne | Cardinality::OneOne));
+        if single && legs.len() > 2 {
+            warnings.push(Warning::MaxOneLeg);
+        }
         if single && !association.attributes.is_empty() {
             warnings.push(Warning::MisplacedAttributes);
         }
@@ -66,8 +86,8 @@ impl Model {
 mod tests {
     use super::*;
     use crate::{
-        AddAssociation, AddAssociationAttribute, AddAttribute, AddEntity, Association, Attribute,
-        DataType, Editor, Leg, SetCardinality, SetRole,
+        AddAssociation, AddAssociationAttribute, AddAttribute, AddEntity, AddLeg, Association,
+        Attribute, DataType, Editor, Leg, SetCardinality, SetRole,
     };
 
     fn attribute(name: &str, is_identifier: bool) -> Attribute {
@@ -136,5 +156,43 @@ mod tests {
             editor.model().association_warnings(link),
             [Warning::MisplacedAttributes]
         );
+    }
+
+    #[test]
+    fn roles_are_asked_for_the_entity_linked_twice_only() {
+        let mut editor = Editor::default();
+        let person = editor.execute(AddEntity::new("Personne")).unwrap();
+        let city = editor.execute(AddEntity::new("Ville")).unwrap();
+        let leg = |entity_id| Leg {
+            entity_id,
+            cardinality: Cardinality::ZeroMany,
+            role: None,
+            forced_pk_side: None,
+        };
+        let link = editor
+            .execute(AddAssociation::new(Association {
+                name: "Marier".into(),
+                logic_name: String::new(),
+                attributes: Vec::new(),
+                legs: vec![leg(person), leg(city)],
+                comment: String::new(),
+                identification: None,
+                position: Default::default(),
+            }))
+            .unwrap();
+        editor.execute(AddLeg::new(link, person)).unwrap();
+        let warnings = |editor: &Editor| editor.model().association_warnings(link);
+        assert_eq!(warnings(&editor), [Warning::MissingRole]);
+
+        editor.execute(SetRole::new(link, 0, "époux")).unwrap();
+        editor.execute(SetRole::new(link, 2, "Époux")).unwrap();
+        assert_eq!(warnings(&editor), [Warning::DuplicateRole]);
+        editor.execute(SetRole::new(link, 2, "épouse")).unwrap();
+        assert!(warnings(&editor).is_empty());
+
+        editor
+            .execute(SetCardinality::new(link, 1, Cardinality::OneOne))
+            .unwrap();
+        assert_eq!(warnings(&editor), [Warning::MaxOneLeg]);
     }
 }

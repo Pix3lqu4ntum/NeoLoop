@@ -46,8 +46,12 @@ export global Associations {
     in property <int> selected: -1;
     // The first entity clicked with the association tool, -1 for none.
     in property <int> pending: -1;
-    out property <string> hint: pending < 0
-        ? "Cliquez sur la première entité. Échap annule."
+    // The association waiting for the entity of a new leg, -1 for none.
+    in property <int> adding: -1;
+    out property <string> hint: adding >= 0
+        ? "Cliquez sur l'entité à ajouter à l'association. Échap annule."
+        : pending < 0
+        ? "Cliquez sur la première entité, ou sur une association pour lui ajouter une patte. Échap annule."
         : "Cliquez sur la seconde entité, ou la même pour une association réflexive. Échap annule.";
 
     // The drag in progress, that the legs follow.
@@ -60,6 +64,9 @@ export global Associations {
     in property <[LegView]> legs;
     in property <[string]> key-sides;
     in property <int> key-side;
+    // Ask for the entity of a new leg of this association.
+    callback add-leg(int);
+    callback remove-leg(int);
     callback set-cardinality(int, int);
     callback draft-role(int, string);
     callback set-identifying(int, bool);
