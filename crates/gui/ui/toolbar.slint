@@ -2,72 +2,117 @@ import { Theme } from "theme.slint";
 
 component ToolButton inherits Rectangle {
     in property <string> label;
+    in property <image> icon;
+    // Shown in the status bar while the button is hovered.
+    in property <string> hint;
     in property <bool> active;
     in property <bool> available: true;
+    in-out property <string> hovered-hint;
     callback clicked;
 
-    height: 30px;
-    width: caption.preferred-width + 20px;
+    width: max(52px, caption.preferred-width + 10px);
+    height: 48px;
     border-radius: Theme.radius;
     background: active ? Theme.accent-soft
         : available && touch.has-hover ? Theme.canvas : transparent;
     accessible-role: button;
     accessible-label: label;
     accessible-enabled: available;
+    accessible-action-default => { if (self.available) { self.clicked(); } }
 
+    property <color> tint: !available ? Theme.disabled : active ? Theme.accent : Theme.text;
+
+    Image {
+        y: 7px;
+        width: 20px;
+        height: 20px;
+        source: root.icon;
+        colorize: root.tint;
+    }
     caption := Text {
+        y: 30px;
         text: root.label;
-        font-size: Theme.font;
-        color: !root.available ? Theme.disabled : root.active ? Theme.accent : Theme.text;
+        font-size: Theme.font-small;
+        color: root.tint;
     }
 
     touch := TouchArea {
-        enabled: root.available;
-        clicked => { root.clicked(); }
+        clicked => { if (root.available) { root.clicked(); } }
+        changed has-hover => {
+            root.hovered-hint = !self.has-hover ? ""
+                : root.available ? root.hint : root.label + " : bientôt disponible";
+        }
     }
 }
 
 component Separator inherits Rectangle {
-    width: 1px;
-    height: 20px;
-    background: Theme.border;
+    width: 9px;
+    Rectangle { width: 1px; height: 32px; background: Theme.border; }
 }
 
 export component Toolbar inherits Rectangle {
     in-out property <int> tool: 0;
+    out property <string> hint;
+    callback zoom-in;
+    callback zoom-out;
 
-    height: 48px;
+    height: 60px;
     background: Theme.surface;
 
     HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 4px;
+        padding: 6px;
+        spacing: 2px;
         alignment: start;
 
-        VerticalLayout {
-            alignment: center;
-            Text { text: "NeoLoop"; font-size: 15px; font-weight: 700; color: Theme.text; }
+        ToolButton { label: "Ouvrir"; icon: @image-url("icons/open.svg"); available: false; hovered-hint <=> root.hint; }
+        ToolButton { label: "Enregistrer"; icon: @image-url("icons/save.svg"); available: false; hovered-hint <=> root.hint; }
+        Separator { }
+
+        ToolButton { label: "Annuler"; icon: @image-url("icons/undo.svg"); available: false; hovered-hint <=> root.hint; }
+        ToolButton { label: "Rétablir"; icon: @image-url("icons/redo.svg"); available: false; hovered-hint <=> root.hint; }
+        ToolButton { label: "Supprimer"; icon: @image-url("icons/delete.svg"); available: false; hovered-hint <=> root.hint; }
+        Separator { }
+
+        ToolButton {
+            label: "Sélection"; icon: @image-url("icons/select.svg");
+            hint: "Sélectionner et déplacer (V ou Échap)";
+            active: root.tool == 0;
+            hovered-hint <=> root.hint;
+            clicked => { root.tool = 0; }
         }
-        Rectangle { width: 12px; }
-
-        for label[index] in ["Sélection", "Entité", "Association", "Héritage", "CIF"]: VerticalLayout {
-            alignment: center;
-            ToolButton {
-                label: label;
-                active: root.tool == index;
-                // Inheritance and CIF are in the Looping parity backlog.
-                available: index < 3;
-                clicked => { root.tool = index; }
-            }
+        ToolButton {
+            label: "Entité"; icon: @image-url("icons/entity.svg");
+            hint: "Outil entité (E), la création arrive bientôt";
+            active: root.tool == 1;
+            hovered-hint <=> root.hint;
+            clicked => { root.tool = 1; }
         }
+        ToolButton {
+            label: "Association"; icon: @image-url("icons/association.svg");
+            hint: "Outil association (A), la création arrive bientôt";
+            active: root.tool == 2;
+            hovered-hint <=> root.hint;
+            clicked => { root.tool = 2; }
+        }
+        ToolButton { label: "Héritage"; icon: @image-url("icons/inheritance.svg"); available: false; hovered-hint <=> root.hint; }
+        ToolButton { label: "CIF"; icon: @image-url("icons/cif.svg"); available: false; hovered-hint <=> root.hint; }
+        Separator { }
 
-        VerticalLayout { alignment: center; Separator { } }
+        ToolButton { label: "Organiser"; icon: @image-url("icons/layout.svg"); available: false; hovered-hint <=> root.hint; }
+        ToolButton { label: "SQL"; icon: @image-url("icons/sql.svg"); available: false; hovered-hint <=> root.hint; }
+        Separator { }
 
-        // Wired in later iterations.
-        for label in ["Ouvrir", "Enregistrer", "Annuler", "Rétablir", "Organiser", "Exporter SQL"]: VerticalLayout {
-            alignment: center;
-            ToolButton { label: label; available: false; }
+        ToolButton {
+            label: "Réduire"; icon: @image-url("icons/zoom-out.svg");
+            hint: "Zoom arrière (Cmd/Ctrl -)";
+            hovered-hint <=> root.hint;
+            clicked => { root.zoom-out(); }
+        }
+        ToolButton {
+            label: "Agrandir"; icon: @image-url("icons/zoom-in.svg");
+            hint: "Zoom avant (Cmd/Ctrl +)";
+            hovered-hint <=> root.hint;
+            clicked => { root.zoom-in(); }
         }
     }
 

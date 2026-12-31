@@ -25,8 +25,28 @@ export component MainWindow inherits Window {
         ] },
     ];
 
+    forward-focus: shortcuts;
+
+    shortcuts := FocusScope {
+        key-pressed(event) => {
+            // Control is Cmd on macOS.
+            if (event.modifiers.control) {
+                if (event.text == "+" || event.text == "=") { canvas.zoom-to(canvas.zoom * 1.2); return accept; }
+                if (event.text == "-") { canvas.zoom-to(canvas.zoom / 1.2); return accept; }
+                if (event.text == "0") { canvas.zoom-to(1); return accept; }
+                return reject;
+            }
+            if (event.text == "v" || event.text == Key.Escape) { toolbar.tool = 0; return accept; }
+            if (event.text == "e") { toolbar.tool = 1; return accept; }
+            if (event.text == "a") { toolbar.tool = 2; return accept; }
+            return reject;
+        }
+
     VerticalLayout {
-        Toolbar { }
+        toolbar := Toolbar {
+            zoom-in => { canvas.zoom-to(canvas.zoom * 1.2); }
+            zoom-out => { canvas.zoom-to(canvas.zoom / 1.2); }
+        }
 
         HorizontalLayout {
             canvas := Canvas {
@@ -52,8 +72,9 @@ export component MainWindow inherits Window {
                 Text { text: "MCD"; vertical-alignment: center; font-size: Theme.font; font-weight: 700; color: Theme.accent; }
                 Text { text: "MLD"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
                 Text { text: "SQL"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
-                Text { text: "Contenu de démonstration"; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
+                Text { text: toolbar.hint != "" ? toolbar.hint : "Contenu de démonstration"; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
             }
         }
+    }
     }
 }

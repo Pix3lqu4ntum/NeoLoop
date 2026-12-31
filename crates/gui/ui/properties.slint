@@ -27,22 +27,24 @@ export component Properties inherits Rectangle {
     }
 
     // Read-only until the model is connected.
-    if root.has-selection: ScrollView {
+    if root.has-selection: scroll := ScrollView {
         VerticalLayout {
+            // Fit the panel: only vertical scrolling is wanted.
+            width: scroll.visible-width;
             padding: 16px;
             spacing: Theme.gap;
             alignment: start;
 
             Caption { text: "ENTITÉ"; }
-            LineEdit { text: root.entity.name; read-only: true; }
+            LineEdit { text: root.entity.name; read-only: true; min-width: 0; }
 
             Rectangle { height: Theme.gap; }
             Caption { text: "ATTRIBUTS"; }
             for attribute in root.entity.attributes: HorizontalLayout {
                 spacing: Theme.gap;
-                LineEdit { text: attribute.name; read-only: true; horizontal-stretch: 1; }
-                Text { width: 76px; text: attribute.type-name; vertical-alignment: center; font-size: Theme.font-small; color: Theme.muted; }
-                CheckBox { text: "Id"; checked: attribute.identifier; enabled: false; }
+                LineEdit { text: attribute.name; read-only: true; horizontal-stretch: 1; min-width: 0; }
+                Text { width: 72px; text: attribute.type-name; overflow: elide; vertical-alignment: center; font-size: Theme.font-small; color: Theme.muted; }
+                CheckBox { text: "Id"; min-width: 44px; checked: attribute.identifier; enabled: false; }
             }
         }
     }

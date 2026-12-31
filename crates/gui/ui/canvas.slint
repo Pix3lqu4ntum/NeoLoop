@@ -83,6 +83,11 @@ export component Canvas inherits Rectangle {
         self.zoom = next;
     }
 
+    // Zoom around the middle of the visible area.
+    public function zoom-to(target: float) {
+        self.zoom-at(target, self.width / 2 - view.content-x, self.height / 2 - view.content-y);
+    }
+
     view := Flickable {
         // Dragging belongs to the cards. Wheel and trackpad pan.
         mouse-drag-pan-enabled: false;
@@ -147,6 +152,6 @@ export component Canvas inherits Rectangle {
         border-color: Theme.border;
 
         Text { text: round(root.zoom * 100) + " %"; font-size: Theme.font; color: Theme.muted; }
-        TouchArea { clicked => { root.zoom-at(1, root.width / 2 - view.content-x, root.height / 2 - view.content-y); } }
+        TouchArea { clicked => { root.zoom-to(1); } }
     }
 }
