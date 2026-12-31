@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `gui`: entity cards and association boxes widen to fit their content, by whole grid steps. Association boxes are now at least 160 wide.
 - `gui`: new, open, save and save as, with a question before unsaved changes are lost, on quit included.
 - `core`: a failed save keeps the previous file.
 - `gui`: read-only MLD and SQL views, with copy and "Exporter SQL". A model that cannot be transformed is explained, and the problem selects the object.

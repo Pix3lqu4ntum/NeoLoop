@@ -80,6 +80,16 @@ export component MainWindow inherits Window {
     property <int> view: Documents.view;
     changed view => { shortcuts.focus(); }
 
+    // Cards are as wide as their texts: the model side asks how wide they are.
+    // Roles: 0 title, 1 attribute, 2 identifier, 3 type, styled as on the cards.
+    public function text-width(text: string, role: int) -> length {
+        measure.text = text;
+        measure.font-size = role == 0 ? 14px : role == 3 ? Theme.font-small : Theme.font;
+        measure.font-weight = role == 0 || role == 2 ? 700 : 400;
+        return measure.preferred-width;
+    }
+    measure := Text { visible: false; }
+
     forward-focus: shortcuts;
 
     shortcuts := FocusScope {

@@ -5,12 +5,16 @@ mod associations;
 
 pub use associations::{AssociationData, LegData};
 
+use std::rc::Rc;
+
 use neoloop_core::{
     AddAssociationAttribute, AddAttribute, AddEntity, AssociationId, Attribute, AttributeId,
     Command, CommandError, DataType, Editor, EntityId, IntegerWidth, Model, MoveAttribute,
     MoveEntity, Position, RemoveAssociation, RemoveAttribute, RemoveEntity, RenameAssociation,
     RenameEntity, SetRole, TextProperties, UpdateAttribute, Warning,
 };
+
+use crate::geometry::{self, Measure};
 
 /// The types that can be chosen, under the names Looping users know.
 pub const TYPE_NAMES: [&str; 15] = [
@@ -133,6 +137,7 @@ pub struct AttributeData {
 pub struct EntityData {
     pub name: String,
     pub position: Position,
+    pub width: f32,
     pub attributes: Vec<AttributeData>,
     pub warnings: Vec<&'static str>,
 }
@@ -170,6 +175,9 @@ pub struct Controller {
     last_attribute_number: u32,
     /// The revision of the model that the file holds.
     saved: u64,
+    /// Measures the texts of the cards. Without a window, cards keep their
+    /// minimum width.
+    measure: Option<Rc<Measure>>,
 }
 
 /// Screen coordinates are floats, the model keeps integers.
@@ -186,8 +194,36 @@ impl Controller {
         *self = Self {
             editor: Editor::new(model),
             stamp: self.stamp + 1,
+            measure: self.measure.take(),
             ..Self::default()
         };
+    }
+
+    pub fn set_measure(&mut self, measure: Rc<Measure>) {
+        self.measure = Some(measure);
+    }
+
+    fn measure(&self) -> &Measure {
+        self.measure.as_deref().unwrap_or(&|_, _| 0.0)
+    }
+
+    fn entity_width(&self, id: EntityId) -> f32 {
+        let model = self.editor.model();
+        let entity = &model.entities[id];
+        let attributes: Vec<_> = entity
+            .attributes
+            .iter()
+            .filter_map(|&id| model.attributes.get(id))
+            .map(|a| {
+                (
+                    a.conceptual_name.as_str(),
+                    type_name(&a.data_type),
+                    a.is_identifier,
+                )
+            })
+            .collect();
+        let attributes = attributes.iter().map(|(n, t, i)| (*n, t.as_str(), *i));
+        geometry::entity_width(self.measure(), &entity.name, attributes)
     }
 
     pub fn model(&self) -> &Model {
@@ -222,6 +258,7 @@ impl Controller {
                 warnings: model.entity_warnings(id).iter().map(warning).collect(),
                 name: entity.name.clone(),
                 position: entity.position,
+                width: self.entity_width(id),
                 attributes: entity
                     .attributes
                     .iter()

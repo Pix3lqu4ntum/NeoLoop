@@ -6,7 +6,7 @@ use neoloop_core::{
 };
 
 use super::{AttributeData, Controller, Target, attribute_data, position, warning};
-use crate::geometry::{ASSOCIATION_WIDTH, CARD_HEIGHT, ENTITY_WIDTH};
+use crate::geometry::{self, CARD_HEIGHT, GRID};
 
 /// In the order the panel lists them.
 const CARDINALITIES: [Cardinality; 4] = [
@@ -15,9 +15,6 @@ const CARDINALITIES: [Cardinality; 4] = [
     Cardinality::ZeroMany,
     Cardinality::OneMany,
 ];
-
-/// The step of the grid, as drawn in `canvas.slint`.
-const GRID: f32 = 40.0;
 
 #[derive(PartialEq)]
 pub struct LegData {
@@ -37,6 +34,7 @@ pub struct LegData {
 pub struct AssociationData {
     pub name: String,
     pub position: Position,
+    pub width: f32,
     pub attributes: Vec<AttributeData>,
     pub legs: Vec<LegData>,
     /// Who may hold the key of a one-to-one association, "automatic" first.
@@ -66,6 +64,16 @@ impl Controller {
         self.association_ids().get(index).copied()
     }
 
+    fn association_width(&self, association: &Association) -> f32 {
+        let model = self.editor.model();
+        let attributes = association
+            .attributes
+            .iter()
+            .filter_map(|&id| model.attributes.get(id))
+            .map(|a| a.conceptual_name.as_str());
+        geometry::association_width(self.measure(), &association.name, attributes)
+    }
+
     pub fn associations(&self) -> Vec<AssociationData> {
         let model = self.editor.model();
         let entities = self.ids();
@@ -84,6 +92,7 @@ impl Controller {
                     warnings: model.association_warnings(id).iter().map(warning).collect(),
                     name: association.name.clone(),
                     position: association.position,
+                    width: self.association_width(association),
                     attributes: association
                         .attributes
                         .iter()
@@ -185,15 +194,16 @@ impl Controller {
             role: None,
             forced_pk_side: None,
         };
-        let association = Association {
+        let mut association = Association {
             name,
             logic_name: String::new(),
             attributes: Vec::new(),
             legs: vec![leg(first), leg(second)],
             comment: String::new(),
             identification: None,
-            position: self.free_place(first, second, snap),
+            position: Position::default(),
         };
+        association.position = self.free_place(&association, first, second, snap);
         self.added = None;
         self.selected = None;
         self.selected_association = self.execute(AddAssociation::new(association));
@@ -201,31 +211,49 @@ impl Controller {
     }
 
     /// Halfway between the two entities, or beside the entity of a reflexive
-    /// association, and lower if another association is already there.
-    fn free_place(&self, first: EntityId, second: EntityId, snap: bool) -> Position {
+    /// association, and lower while it would cover another association.
+    fn free_place(
+        &self,
+        association: &Association,
+        first: EntityId,
+        second: EntityId,
+        snap: bool,
+    ) -> Position {
         let model = self.editor.model();
+        let width = self.association_width(association);
         let center = |id: EntityId| {
             let entity = &model.entities[id];
             let height = CARD_HEIGHT + 24.0 * entity.attributes.len() as f32;
             (
-                entity.position.x as f32 + ENTITY_WIDTH / 2.0,
+                entity.position.x as f32 + self.entity_width(id) / 2.0,
                 entity.position.y as f32 + height / 2.0,
             )
         };
         let (a, mut b) = (center(first), center(second));
         if first == second {
-            b.0 += 2.0 * (ENTITY_WIDTH / 2.0 + ASSOCIATION_WIDTH);
+            b.0 += 2.0 * (self.entity_width(first) / 2.0 + width);
         }
-        let mut x = (a.0 + b.0) / 2.0 - ASSOCIATION_WIDTH / 2.0;
+        let mut x = (a.0 + b.0) / 2.0 - width / 2.0;
         let mut y = (a.1 + b.1) / 2.0 - CARD_HEIGHT / 2.0;
         if snap {
             x = (x / GRID).round() * GRID;
             y = (y / GRID).round() * GRID;
         }
         let mut place = position(x, y);
-        while model.associations.values().any(|other| {
-            other.position.x.abs_diff(place.x) < 40 && other.position.y.abs_diff(place.y) < 40
-        }) {
+        let covers = |place: Position, other: &Association| {
+            let (x, y) = (place.x as f32, place.y as f32);
+            let (ox, oy) = (other.position.x as f32, other.position.y as f32);
+            let other_height = CARD_HEIGHT + 24.0 * other.attributes.len() as f32;
+            x < ox + self.association_width(other)
+                && ox < x + width
+                && y < oy + other_height
+                && oy < y + CARD_HEIGHT
+        };
+        while model
+            .associations
+            .values()
+            .any(|other| covers(place, other))
+        {
             place.y += 2 * GRID as i32;
         }
         place
@@ -419,7 +447,7 @@ mod tests {
 
         let association = controller.associations().remove(0);
         assert_eq!(association.name, "Association 1");
-        assert_eq!(association.position, Position { x: 230, y: 100 });
+        assert_eq!(association.position, Position { x: 220, y: 100 });
         let legs: Vec<_> = association
             .legs
             .iter()
@@ -496,7 +524,7 @@ mod tests {
         controller.undo();
         assert_eq!(
             controller.associations()[0].position,
-            Position { x: 230, y: 100 }
+            Position { x: 220, y: 100 }
         );
     }
 

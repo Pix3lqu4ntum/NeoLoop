@@ -214,7 +214,7 @@ fn association_position(app: &App) -> (i32, i32) {
 fn the_association_tool_links_two_clicked_entities() {
     let app = linked();
 
-    assert_eq!(association_position(&app), (270, 140));
+    assert_eq!(association_position(&app), (260, 140));
     // The entities did not move, and the tool is left.
     assert_eq!(app.position(0), (40, 40));
     app.drag(app.handle(0), (40.0, 0.0));
@@ -227,11 +227,11 @@ fn an_association_is_dragged_with_and_without_the_magnet() {
     let handle = (app.origin.0 + 290.0, app.origin.1 + 160.0);
 
     app.drag(handle, (31.0, 12.0));
-    assert_eq!(association_position(&app), (301, 152));
+    assert_eq!(association_position(&app), (291, 152));
 
     app.window.set_snap(true);
     app.drag((handle.0 + 31.0, handle.1 + 12.0), (2.0, 2.0));
-    assert_eq!(association_position(&app), (301, 152));
+    assert_eq!(association_position(&app), (291, 152));
     app.drag((handle.0 + 31.0, handle.1 + 12.0), (30.0, 40.0));
     assert_eq!(association_position(&app), (320, 200));
 }
@@ -284,4 +284,35 @@ fn a_hidden_association_is_not_deleted() {
     app.press_key(Key::Delete);
 
     assert_eq!(app.state.borrow().0.associations().len(), 1);
+}
+
+fn rename_attribute(app: &App, index: i32, name: &str) {
+    app.window.invoke_add_attribute();
+    app.window.invoke_draft_attribute_name(index, name.into());
+    app.window.invoke_commit_name();
+}
+
+#[test]
+fn cards_widen_with_the_texts_as_the_window_draws_them() {
+    let app = linked();
+    let widths = || {
+        let state = app.state.borrow();
+        let entity = state.0.entities()[0].width;
+        let association = state.0.associations()[0].width;
+        (entity, association)
+    };
+    assert_eq!(widths(), (200.0, 160.0));
+
+    let long = "date_de_la_derniere_commande_validee";
+    app.window.invoke_select(0);
+    rename_attribute(&app, 0, long);
+    app.window.global::<Associations>().invoke_select(0);
+    rename_attribute(&app, 0, "quantite_commandee_par_le_client");
+
+    let (entity, association) = widths();
+    assert!(entity > 280.0 && entity % 40.0 == 0.0, "{entity}");
+    assert!(
+        association > 160.0 && association % 40.0 == 0.0,
+        "{association}"
+    );
 }

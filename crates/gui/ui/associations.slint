@@ -18,9 +18,18 @@ export struct AssociationView {
     name: string,
     x: float,
     y: float,
+    width: float,
     attributes: [AttributeView],
     legs: [LegView],
     warnings: [string],
+}
+
+// Where a card is, in model units.
+export struct Bounds {
+    x: float,
+    y: float,
+    width: float,
+    height: float,
 }
 
 export struct LegShape {
@@ -59,6 +68,6 @@ export global Associations {
     callback cancel;
     callback select(int);
     callback move(int, float, float);
-    // Association then entity: x, y and height, and the bend of the leg.
-    pure callback shape(float, float, float, float, float, float, float) -> LegShape;
+    // Association, entity, and the bend of the leg.
+    pure callback shape(Bounds, Bounds, float) -> LegShape;
 }

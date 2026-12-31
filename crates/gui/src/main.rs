@@ -11,6 +11,7 @@ use std::{cell::RefCell, rc::Rc};
 use controller::{
     AttributeData, Controller, EntityData, INTEGER_SIZES, Parameter, Parameters, TYPE_NAMES,
 };
+use geometry::TextRole;
 use neoloop_core::IntegerWidth;
 use slint::{Model, ModelRc, SharedString, VecModel};
 
@@ -52,6 +53,7 @@ fn entity_view(entity: &EntityData) -> EntityView {
         name: entity.name.as_str().into(),
         x: entity.position.x as f32,
         y: entity.position.y as f32,
+        width: entity.width,
         attributes: ModelRc::new(VecModel::from(attributes)),
         warnings: warnings_model(&entity.warnings),
     }
@@ -126,6 +128,17 @@ fn string_model<const N: usize>(values: [String; N]) -> ModelRc<SharedString> {
 /// Makes the window act on a new model.
 fn connect(window: &MainWindow) -> Rc<RefCell<(Controller, View)>> {
     let state = Rc::new(RefCell::new((Controller::default(), View::default())));
+    let weak = window.as_weak();
+    state.borrow_mut().0.set_measure(Rc::new(move |text, role| {
+        let role = match role {
+            TextRole::Title => 0,
+            TextRole::Attribute => 1,
+            TextRole::Identifier => 2,
+            TextRole::Type => 3,
+        };
+        weak.upgrade()
+            .map_or(0.0, |window| window.invoke_text_width(text.into(), role))
+    }));
     window.set_entities(ModelRc::from(state.borrow().1.rows.clone()));
     window.set_attributes(ModelRc::from(state.borrow().1.attributes.clone()));
     window.set_type_names(string_model(TYPE_NAMES.map(String::from)));
