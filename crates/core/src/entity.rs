@@ -1,5 +1,7 @@
 use crate::AttributeId;
+use serde::{Deserialize, Serialize};
 
+#[derive(Serialize, Deserialize)]
 pub struct Entity {
     pub name: String,
     pub logic_name: String,
@@ -8,6 +10,7 @@ pub struct Entity {
     pub is_fictitious: bool,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Attribute {
     pub conceptual_name: String,
     pub logic_name: String,
@@ -19,11 +22,13 @@ pub struct Attribute {
     pub comment: String,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct TextProperties {
     pub length: Option<u32>,
     pub collation: Option<String>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub enum IntegerWidth {
     Bits8,
     Bits16,
@@ -31,6 +36,7 @@ pub enum IntegerWidth {
     Bits64,
 }
 
+#[derive(Serialize, Deserialize)]
 pub enum DataType {
     // Looping Equivalent : variable
     Variable(TextProperties),

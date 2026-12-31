@@ -1,7 +1,9 @@
+use serde::{Deserialize, Serialize};
 use slotmap::SlotMap;
 
 use crate::{Association, AssociationId, Attribute, AttributeId, Entity, EntityId};
 
+#[derive(Serialize, Deserialize)]
 pub struct Model {
     pub entities: SlotMap<EntityId, Entity>,
     pub attributes: SlotMap<AttributeId, Attribute>,
@@ -304,5 +306,28 @@ mod tests {
             };
             assert!(!label.is_empty());
         }
+    }
+
+    #[test]
+    fn ids_and_references_survive_deserialization() {
+        let mut model = Model::new();
+        let removed = model.add_entity("Removed");
+        let order = model.add_entity("Order");
+        let product = model.add_entity("Product");
+        model.remove_entity(removed);
+        let attr = model
+            .add_attribute(order, sample_attribute("reference"))
+            .expect("entity exists");
+        let assoc = model.add_association(binary_association("Contains", order, product));
+
+        let json = serde_json::to_string(&model).expect("serializable");
+        let loaded: Model = serde_json::from_str(&json).expect("deserializable");
+
+        assert_eq!(loaded.entities[order].name, "Order");
+        assert_eq!(loaded.entities[order].attributes, vec![attr]);
+        assert_eq!(loaded.attributes[attr].conceptual_name, "reference");
+        assert_eq!(loaded.associations[assoc].legs[0].entity_id, order);
+        assert_eq!(loaded.associations[assoc].legs[1].entity_id, product);
+        assert!(loaded.entities.get(removed).is_none());
     }
 }
