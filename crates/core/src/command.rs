@@ -3,6 +3,8 @@
 
 use slotmap::{Key, SlotMap};
 
+use crate::association_commands::check_association_name;
+
 use crate::{
     Association, AssociationId, Attribute, AttributeId, DataType, Entity, EntityId, Model, Position,
 };
@@ -29,6 +31,8 @@ pub enum CommandError {
     UnknownAttribute,
     #[error("the association does not exist")]
     UnknownAssociation,
+    #[error("an association links at least two legs")]
+    TooFewLegs,
     #[error("the weak entity is not linked by the association")]
     UnlinkedWeakEntity,
     #[error("attributes must be added once the association exists")]
@@ -36,7 +40,7 @@ pub enum CommandError {
 }
 
 /// Names are compared without case or surrounding spaces.
-fn same_name(left: &str, right: &str) -> bool {
+pub(crate) fn same_name(left: &str, right: &str) -> bool {
     left.trim().to_lowercase() == right.trim().to_lowercase()
 }
 
@@ -587,6 +591,10 @@ impl Command for AddAssociation {
             if !association.attributes.is_empty() {
                 return Err(CommandError::AttributesOnNewAssociation);
             }
+            if legs.len() < 2 {
+                return Err(CommandError::TooFewLegs);
+            }
+            check_association_name(model, &association.name, None)?;
         }
         Ok(self.0.apply(&mut model.associations))
     }

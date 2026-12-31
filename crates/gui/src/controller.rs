@@ -1,10 +1,15 @@
 //! Turns what the user does in the window into commands on the model. It holds
 //! no window, so that it can be tested.
 
+mod associations;
+
+pub use associations::AssociationData;
+
 use neoloop_core::{
-    AddAttribute, AddEntity, Attribute, AttributeId, Command, CommandError, DataType, Editor,
-    EntityId, IntegerWidth, Model, MoveAttribute, MoveEntity, Position, RemoveAttribute,
-    RemoveEntity, RenameEntity, TextProperties, UpdateAttribute,
+    AddAttribute, AddEntity, AssociationId, Attribute, AttributeId, Command, CommandError,
+    DataType, Editor, EntityId, IntegerWidth, Model, MoveAttribute, MoveEntity, Position,
+    RemoveAssociation, RemoveAttribute, RemoveEntity, RenameAssociation, RenameEntity,
+    TextProperties, UpdateAttribute,
 };
 
 /// The types that can be chosen, under the names Looping users know.
@@ -137,12 +142,18 @@ enum Target {
     Entity(EntityId),
     Attribute(AttributeId),
     Parameter(AttributeId, Parameter),
+    Association(AssociationId),
 }
 
 #[derive(Default)]
 pub struct Controller {
     editor: Editor,
     selected: Option<EntityId>,
+    /// At most one of this and `selected` is set.
+    selected_association: Option<AssociationId>,
+    /// The first entity clicked with the association tool.
+    linking: Option<EntityId>,
+    last_association_number: u32,
     /// A text being typed. It keeps the object it was typed for, since the
     /// selection may change before it is applied.
     draft: Option<(Target, String)>,
@@ -230,6 +241,7 @@ impl Controller {
         self.commit_draft();
         self.added = None;
         self.selected = self.id_at(index);
+        self.selected_association = None;
         self.stamp += 1;
     }
 
@@ -391,6 +403,7 @@ impl Controller {
             .expect("there are more numbers than entities");
         self.last_number = number;
         self.added = None;
+        self.selected_association = None;
         self.selected = self.execute(AddEntity::at(name, position(x, y)));
         self.stamp += 1;
     }
@@ -406,9 +419,9 @@ impl Controller {
     }
 
     pub fn draft_name(&mut self, name: &str) {
-        self.draft = self
-            .selected
-            .map(|id| (Target::Entity(id), name.to_owned()));
+        let entity = self.selected.map(Target::Entity);
+        let association = self.selected_association.map(Target::Association);
+        self.draft = entity.or(association).map(|t| (t, name.to_owned()));
     }
 
     pub fn draft_attribute_name(&mut self, index: i32, name: &str) {
@@ -446,6 +459,12 @@ impl Controller {
                 // Show the value as the model holds it, "050" as "50".
                 self.stamp += 1;
             }
+            Target::Association(id) => {
+                let model = self.editor.model();
+                if model.associations.get(id).is_some_and(|a| a.name != name) {
+                    self.execute(RenameAssociation::new(id, name));
+                }
+            }
         }
     }
 
@@ -454,6 +473,9 @@ impl Controller {
         if let Some(id) = self.selected.take() {
             // The selection may be an entity that an undo removed.
             let _ = self.editor.execute(RemoveEntity::new(id));
+        }
+        if let Some(id) = self.selected_association.take() {
+            let _ = self.editor.execute(RemoveAssociation::new(id));
         }
     }
 
@@ -469,6 +491,7 @@ impl Controller {
         self.commit_draft();
         self.added = None;
         self.message = None;
+        self.linking = None;
         self.editor.undo();
         self.stamp += 1;
     }
@@ -477,6 +500,7 @@ impl Controller {
         self.commit_draft();
         self.added = None;
         self.message = None;
+        self.linking = None;
         self.editor.redo();
         self.stamp += 1;
     }

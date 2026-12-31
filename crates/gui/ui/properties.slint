@@ -1,6 +1,7 @@
 import { Button, CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AttributeView, EntityView } from "model.slint";
+import { Associations } from "associations.slint";
 
 // The widgets below copy the model again on every change, and when `stamp`
 // moves: editing breaks a plain binding.
@@ -217,6 +218,9 @@ export component Properties inherits Rectangle {
     width: 360px;
     background: Theme.surface;
 
+    property <bool> association: Associations.selected >= 0;
+    property <string> object-name: association ? Associations.list[Associations.selected].name : entity.name;
+
     Rectangle { x: 0; width: 1px; background: Theme.border; }
 
     if !root.has-selection: Text {
@@ -236,12 +240,12 @@ export component Properties inherits Rectangle {
             spacing: Theme.gap;
             alignment: start;
 
-            Caption { text: "ENTITÉ"; }
+            Caption { text: root.association ? "ASSOCIATION" : "ENTITÉ"; }
             LineEdit {
                 // Set again on every change: typing breaks a plain binding.
-                property <string> current: root.entity.name;
+                property <string> current: root.object-name;
                 property <int> owner: root.stamp;
-                text: root.entity.name;
+                text: root.object-name;
                 min-width: 0;
                 changed current => { self.text = self.current; }
                 changed owner => { self.text = self.current; }
@@ -250,8 +254,8 @@ export component Properties inherits Rectangle {
                 changed has-focus => { if (!self.has-focus) { root.commit-name(); } }
             }
 
-            Rectangle { height: Theme.gap; }
-            Caption { text: "ATTRIBUTS"; }
+            if !root.association: Rectangle { height: Theme.gap; }
+            if !root.association: Caption { text: "ATTRIBUTS"; }
             for attribute[index] in root.attributes: AttributeRow {
                 attribute: attribute;
                 stamp: root.stamp;
@@ -273,7 +277,7 @@ export component Properties inherits Rectangle {
                 delete => { root.delete-attribute(index); }
                 set-identifier(value) => { root.set-identifier(index, value); }
             }
-            Button {
+            if !root.association: Button {
                 text: "Ajouter un attribut";
                 clicked => { root.add-attribute(); }
             }

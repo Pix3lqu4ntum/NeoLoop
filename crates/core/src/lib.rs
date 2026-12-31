@@ -1,4 +1,5 @@
 mod association;
+mod association_commands;
 mod command;
 mod entity;
 mod id;
@@ -7,6 +8,7 @@ mod persistence;
 mod position;
 
 pub use association::{Association, Cardinality, Identification, Leg};
+pub use association_commands::RenameAssociation;
 pub use command::{
     AddAssociation, AddAssociationAttribute, AddAttribute, AddEntity, Command, CommandError,
     Editor, MoveAssociation, MoveAttribute, MoveEntity, RemoveAssociation, RemoveAttribute,

@@ -1,6 +1,8 @@
+mod associations_view;
 mod controller;
 mod documents;
 mod files;
+mod geometry;
 #[cfg(target_os = "macos")]
 mod quit_guard;
 
@@ -62,6 +64,7 @@ struct View {
     shown: Vec<EntityData>,
     /// The attributes of the selection, listed in the panel.
     attributes: Rc<VecModel<AttributeView>>,
+    associations: associations_view::View,
 }
 
 impl View {
@@ -93,6 +96,7 @@ impl View {
             }
         }
         self.shown = entities;
+        self.associations.refresh(window, controller);
         window.set_stamp(controller.stamp());
         window.set_message(controller.message().into());
 
@@ -154,6 +158,8 @@ fn connect(window: &MainWindow) -> Rc<RefCell<(Controller, View)>> {
         .move_attribute(index, offset));
     on!(on_undo, |c| c.undo());
     on!(on_redo, |c| c.redo());
+
+    associations_view::connect(window, &state);
 
     // Typing does not change the model until the name is committed.
     let shared = state.clone();

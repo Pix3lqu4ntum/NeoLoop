@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { EntityView } from "model.slint";
+import { Associations, AssociationView, LegShape, LegView } from "associations.slint";
 
 // The drawn grid, in model units. Snapping lands on its lines.
 global Grid {
@@ -9,30 +10,31 @@ global Grid {
     }
 }
 
-// Positions are in model units, scaled by `zoom` on screen.
-component EntityCard inherits Rectangle {
-    in property <EntityView> entity;
+// A card that can be picked and dragged. Positions are in model units, scaled
+// by `zoom` on screen.
+component Movable inherits Rectangle {
+    in property <float> model-x;
+    in property <float> model-y;
     in property <float> zoom;
     in property <bool> selected;
-    in property <bool> show-type;
     in property <bool> snap;
+    // A click picks the card, but does not move it.
+    in property <bool> fixed;
     callback picked;
+    // The offset of the drag in progress, for what follows the card.
+    callback dragged(float, float);
     // Called once, at the end of a drag.
     callback dropped(float, float);
 
-    // Offset of the drag in progress.
-    property <bool> dragging;
-    property <float> drag-x;
-    property <float> drag-y;
+    out property <bool> dragging;
+    out property <float> drag-x;
+    out property <float> drag-y;
 
     // The card must follow the pointer exactly: the drag offset is measured
     // from the card itself, so snapping while dragging would feed back into it.
-    x: (entity.x + drag-x) * zoom * 1px;
-    y: (entity.y + drag-y) * zoom * 1px;
-    width: 200px * zoom;
-    height: (44px + entity.attributes.length * 24px) * zoom;
+    x: (model-x + drag-x) * zoom * 1px;
+    y: (model-y + drag-y) * zoom * 1px;
     background: Theme.surface;
-    border-radius: Theme.radius * zoom;
     border-width: selected ? 2px : 1px;
     border-color: selected ? Theme.accent : Theme.border;
     drop-shadow-blur: 10px * zoom;
@@ -41,8 +43,8 @@ component EntityCard inherits Rectangle {
 
     // Where the card will land. Declared first to stay under the texts.
     if root.dragging && root.snap: Rectangle {
-        x: (root.snapped(root.entity.x + root.drag-x) - root.entity.x - root.drag-x) * root.zoom * 1px;
-        y: (root.snapped(root.entity.y + root.drag-y) - root.entity.y - root.drag-y) * root.zoom * 1px;
+        x: (root.snapped(root.model-x + root.drag-x) - root.model-x - root.drag-x) * root.zoom * 1px;
+        y: (root.snapped(root.model-y + root.drag-y) - root.model-y - root.drag-y) * root.zoom * 1px;
         width: root.width;
         height: root.height;
         border-radius: root.border-radius;
@@ -50,6 +52,57 @@ component EntityCard inherits Rectangle {
         border-color: Theme.accent;
         background: Theme.accent.with-alpha(8%);
     }
+
+    pure function snapped(position: float) -> float {
+        return snap ? Grid.nearest(position) : position;
+    }
+
+    function release() {
+        dragging = false;
+        drag-x = 0;
+        drag-y = 0;
+        dragged(0, 0);
+    }
+
+    touch := TouchArea {
+        mouse-cursor: root.fixed ? pointer : self.pressed ? grabbing : grab;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.cancel) {
+                root.release();
+                return;
+            }
+            if (event.button != PointerEventButton.left) { return; }
+            if (event.kind == PointerEventKind.down) { root.picked(); }
+            if (event.kind == PointerEventKind.up && root.dragging) {
+                let x = root.snapped(root.model-x + root.drag-x);
+                let y = root.snapped(root.model-y + root.drag-y);
+                root.release();
+                root.dropped(x, y);
+            }
+        }
+        moved => {
+            let x = self.mouse-x - self.pressed-x;
+            let y = self.mouse-y - self.pressed-y;
+            // A hand that trembles while clicking is not a drag.
+            if (!root.fixed && (root.dragging || abs(x / 1px) > 3 || abs(y / 1px) > 3)) {
+                root.dragging = true;
+                root.drag-x += x / 1px / root.zoom;
+                root.drag-y += y / 1px / root.zoom;
+                root.dragged(root.drag-x, root.drag-y);
+            }
+        }
+    }
+}
+
+component EntityCard inherits Movable {
+    in property <EntityView> entity;
+    in property <bool> show-type;
+
+    model-x: entity.x;
+    model-y: entity.y;
+    width: 200px * root.zoom;
+    height: (44px + entity.attributes.length * 24px) * root.zoom;
+    border-radius: Theme.radius * root.zoom;
 
     Text {
         x: 12px * root.zoom;
@@ -97,41 +150,44 @@ component EntityCard inherits Rectangle {
             color: Theme.muted;
         }
     }
+}
 
-    pure function snapped(position: float) -> float {
-        return snap ? Grid.nearest(position) : position;
+// A rounded box, to be told apart from an entity.
+component AssociationBox inherits Movable {
+    in property <AssociationView> association;
+
+    model-x: association.x;
+    model-y: association.y;
+    width: 140px * root.zoom;
+    height: (44px + association.attributes.length * 24px) * root.zoom;
+    border-radius: 22px * root.zoom;
+
+    Text {
+        x: (parent.width - self.width) / 2;
+        y: root.association.attributes.length == 0 ? (parent.height - self.height) / 2 : 10px * root.zoom;
+        width: min(self.preferred-width, parent.width - 16px * root.zoom);
+        height: self.preferred-height;
+        text: root.association.name;
+        overflow: elide;
+        font-size: 14px * root.zoom;
+        font-weight: 700;
+        color: Theme.text;
     }
-
-    touch := TouchArea {
-        mouse-cursor: self.pressed ? grabbing : grab;
-        pointer-event(event) => {
-            if (event.kind == PointerEventKind.cancel) {
-                root.dragging = false;
-                root.drag-x = 0;
-                root.drag-y = 0;
-                return;
-            }
-            if (event.button != PointerEventButton.left) { return; }
-            if (event.kind == PointerEventKind.down) { root.picked(); }
-            if (event.kind == PointerEventKind.up && root.dragging) {
-                let x = root.snapped(root.entity.x + root.drag-x);
-                let y = root.snapped(root.entity.y + root.drag-y);
-                root.dragging = false;
-                root.drag-x = 0;
-                root.drag-y = 0;
-                root.dropped(x, y);
-            }
-        }
-        moved => {
-            let x = self.mouse-x - self.pressed-x;
-            let y = self.mouse-y - self.pressed-y;
-            // A hand that trembles while clicking is not a drag.
-            if (root.dragging || abs(x / 1px) > 3 || abs(y / 1px) > 3) {
-                root.dragging = true;
-                root.drag-x += x / 1px / root.zoom;
-                root.drag-y += y / 1px / root.zoom;
-            }
-        }
+    if root.association.attributes.length > 0: Rectangle {
+        x: root.border-width;
+        y: 36px * root.zoom;
+        width: root.width - 2 * root.border-width;
+        height: 1px;
+        background: Theme.border;
+    }
+    for attribute[index] in root.association.attributes: Text {
+        x: 12px * root.zoom;
+        y: (44px + index * 24px) * root.zoom;
+        width: parent.width - 24px * root.zoom;
+        text: attribute.name;
+        overflow: elide;
+        font-size: Theme.font * root.zoom;
+        color: Theme.text;
     }
 }
 
@@ -155,6 +211,20 @@ export component Canvas inherits Rectangle {
 
     background: Theme.canvas;
     clip: true;
+
+    // Where a leg runs, following the drag in progress.
+    pure function shape(index: int, association: AssociationView, leg: LegView) -> LegShape {
+        return Associations.shape(
+            association.x + (Associations.drag-association == index ? Associations.drag-x : 0),
+            association.y + (Associations.drag-association == index ? Associations.drag-y : 0),
+            44 + association.attributes.length * 24,
+            root.entities[leg.entity].x + (Associations.drag-entity == leg.entity ? Associations.drag-x : 0),
+            root.entities[leg.entity].y + (Associations.drag-entity == leg.entity ? Associations.drag-y : 0),
+            44 + root.entities[leg.entity].attributes.length * 24,
+            leg.bend);
+    }
+
+    changed tool => { Associations.cancel(); }
 
     pure function placed(position: float) -> float {
         return snap ? Grid.nearest(position) : position;
@@ -197,7 +267,7 @@ export component Canvas inherits Rectangle {
                             root.placed(self.mouse-x / 1px / root.zoom),
                             root.placed(self.mouse-y / 1px / root.zoom));
                         root.tool = 0;
-                    } else {
+                    } else if (root.tool != 2) {
                         root.selected = -1;
                         root.select(-1);
                     }
@@ -225,18 +295,79 @@ export component Canvas inherits Rectangle {
                 background: Theme.grid;
             }
 
+            // Legs go under the cards, their cardinalities over them.
+            for association[index] in Associations.list: Rectangle {
+                width: view.content-width;
+                height: view.content-height;
+                for leg in association.legs: Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: root.extent-x;
+                    viewbox-height: root.extent-y;
+                    commands: root.shape(index, association, leg).commands;
+                    stroke: Associations.selected == index ? Theme.accent : Theme.muted;
+                    stroke-width: 1.5px * root.zoom;
+                }
+            }
+
             for entity[index] in root.entities: EntityCard {
                 entity: entity;
                 zoom: root.zoom;
                 show-type: root.show-types;
-                selected: root.selected == index;
+                selected: root.selected == index || Associations.pending == index;
                 snap: root.snap;
+                fixed: root.tool == 2;
                 picked => {
                     root.pressed();
-                    root.selected = index;
-                    root.select(index);
+                    if (root.tool == 2) {
+                        // The second click makes the association.
+                        if (Associations.pick(index, root.snap)) { root.tool = 0; }
+                    } else {
+                        root.selected = index;
+                        root.select(index);
+                    }
+                }
+                dragged(x, y) => {
+                    Associations.drag-entity = x == 0 && y == 0 ? -1 : index;
+                    Associations.drag-x = x;
+                    Associations.drag-y = y;
                 }
                 dropped(x, y) => { root.move-entity(index, x, y); }
+            }
+
+            for association[index] in Associations.list: AssociationBox {
+                association: association;
+                zoom: root.zoom;
+                selected: Associations.selected == index;
+                snap: root.snap;
+                fixed: root.tool == 2;
+                picked => {
+                    root.pressed();
+                    Associations.select(index);
+                }
+                dragged(x, y) => {
+                    Associations.drag-association = x == 0 && y == 0 ? -1 : index;
+                    Associations.drag-x = x;
+                    Associations.drag-y = y;
+                }
+                dropped(x, y) => { Associations.move(index, x, y); }
+            }
+
+            for association[index] in Associations.list: Rectangle {
+                for leg in association.legs: Rectangle {
+                    property <LegShape> shape: root.shape(index, association, leg);
+                    x: self.shape.label-x * root.zoom * 1px - self.width / 2;
+                    y: self.shape.label-y * root.zoom * 1px - self.height / 2;
+                    width: label.preferred-width + 8px * root.zoom;
+                    height: label.preferred-height;
+                    background: Theme.canvas;
+                    border-radius: 4px * root.zoom;
+                    label := Text {
+                        text: leg.label;
+                        font-size: Theme.font * root.zoom;
+                        color: Theme.text;
+                    }
+                }
             }
         }
     }

@@ -6,6 +6,9 @@ import { Properties } from "properties.slint";
 import { Prompt } from "prompt.slint";
 import { Documents, DocumentPane, ViewTabs } from "documents.slint";
 import { AttributeView, EntityView } from "model.slint";
+import { Associations } from "associations.slint";
+
+export { Associations }
 
 export { Documents }
 
@@ -100,7 +103,7 @@ export component MainWindow inherits Window {
                 return reject;
             }
             if (root.view != 0) { return reject; }
-            if (event.text == "v" || event.text == Key.Escape) { palette.tool = 0; return accept; }
+            if (event.text == "v" || event.text == Key.Escape) { palette.tool = 0; Associations.cancel(); return accept; }
             if (event.text == "e") { palette.tool = 1; return accept; }
             if (event.text == "a") { palette.tool = 2; return accept; }
             if (event.text == Key.Delete || event.text == Key.Backspace) { root.delete-selected(); return accept; }
@@ -114,7 +117,7 @@ export component MainWindow inherits Window {
             zoom-reset => { canvas.zoom-to(1); }
             can-undo: root.view == 0 && root.can-undo;
             can-redo: root.view == 0 && root.can-redo;
-            can-delete: root.view == 0 && canvas.selected >= 0;
+            can-delete: root.view == 0 && (canvas.selected >= 0 || Associations.selected >= 0);
             undo => { root.undo(); }
             redo => { root.redo(); }
             delete-selected => { root.delete-selected(); }
@@ -139,7 +142,7 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1;
             }
             if ribbon.show-properties: Properties {
-                has-selection: canvas.selected >= 0;
+                has-selection: canvas.selected >= 0 || Associations.selected >= 0;
                 entity: root.entities[max(0, canvas.selected)];
                 selected: canvas.selected;
                 draft-name(name) => { root.draft-name(name); }
@@ -171,7 +174,7 @@ export component MainWindow inherits Window {
                 spacing: 20px;
                 alignment: start;
                 ViewTabs { }
-                Text { text: root.message != "" ? root.message : ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
+                Text { text: root.message != "" ? root.message : palette.tool == 2 ? Associations.hint : ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
             }
         }
     }
