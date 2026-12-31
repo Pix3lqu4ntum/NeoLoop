@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { EntityView } from "model.slint";
-import { Associations, AssociationView, Bounds, LegShape, LegView } from "associations.slint";
+import { Associations, AssociationView, Bounds, CifView, LegShape, LegView } from "associations.slint";
 
 // The drawn grid, in model units. Snapping lands on its lines.
 global Grid {
@@ -249,34 +249,60 @@ export component Canvas inherits Rectangle {
     clip: true;
 
     // Where a leg runs, following the drag in progress.
-    pure function shape(index: int, association: AssociationView, leg: LegView) -> LegShape {
-        let entity = root.entities[leg.entity];
-        let association-drag = Associations.drag-association == index;
-        let entity-drag = Associations.drag-entity == leg.entity;
-        return Associations.shape(
-            {
-                x: association.x + (association.from-x - association.x) * root.remaining
-                    + (association-drag ? Associations.drag-x : 0),
-                y: association.y + (association.from-y - association.y) * root.remaining
-                    + (association-drag ? Associations.drag-y : 0),
-                width: association.width,
-                height: 44 + association.attributes.length * 24,
-            },
-            {
-                x: entity.x + (entity.from-x - entity.x) * root.remaining
-                    + (entity-drag ? Associations.drag-x : 0),
-                y: entity.y + (entity.from-y - entity.y) * root.remaining
-                    + (entity-drag ? Associations.drag-y : 0),
-                width: entity.width,
-                height: 44 + entity.attributes.length * 24,
-            },
-            leg.bend);
+    pure function shape(index: int, leg: LegView) -> LegShape {
+        return Associations.shape(root.association-bounds(index), root.entity-bounds(leg.entity), leg.bend);
     }
 
     changed tool => { Associations.cancel(); }
 
     // The next click on an entity links it.
-    property <bool> picking: tool == 2 || Associations.adding >= 0;
+    property <bool> picking: tool == 2 || tool == 3 || Associations.adding >= 0;
+
+    // Where cards are, following the drag in progress.
+    pure function association-bounds(index: int) -> Bounds {
+        let association = Associations.list[index];
+        let drag = Associations.drag-association == index;
+        return {
+            x: association.x + (association.from-x - association.x) * root.remaining
+                + (drag ? Associations.drag-x : 0),
+            y: association.y + (association.from-y - association.y) * root.remaining
+                + (drag ? Associations.drag-y : 0),
+            width: association.width,
+            height: 44 + association.attributes.length * 24,
+        };
+    }
+    pure function entity-bounds(index: int) -> Bounds {
+        let entity = root.entities[index];
+        let drag = Associations.drag-entity == index;
+        return {
+            x: entity.x + (entity.from-x - entity.x) * root.remaining
+                + (drag ? Associations.drag-x : 0),
+            y: entity.y + (entity.from-y - entity.y) * root.remaining
+                + (drag ? Associations.drag-y : 0),
+            width: entity.width,
+            height: 44 + entity.attributes.length * 24,
+        };
+    }
+    // How far the circle of a CIF is from its place in the model. One that was
+    // never moved follows its association.
+    pure function cif-follow-x(cif: CifView) -> float {
+        let association = Associations.list[cif.association];
+        return cif.moved ? 0 : (association.from-x - association.x) * root.remaining
+            + (Associations.drag-association == cif.association ? Associations.drag-x : 0);
+    }
+    pure function cif-follow-y(cif: CifView) -> float {
+        let association = Associations.list[cif.association];
+        return cif.moved ? 0 : (association.from-y - association.y) * root.remaining
+            + (Associations.drag-association == cif.association ? Associations.drag-y : 0);
+    }
+    pure function cif-bounds(index: int, cif: CifView) -> Bounds {
+        return {
+            x: cif.x + root.cif-follow-x(cif) + (Associations.drag-cif == index ? Associations.drag-x : 0),
+            y: cif.y + root.cif-follow-y(cif) + (Associations.drag-cif == index ? Associations.drag-y : 0),
+            width: 40,
+            height: 40,
+        };
+    }
 
     pure function placed(position: float) -> float {
         return snap ? Grid.nearest(position) : position;
@@ -362,8 +388,42 @@ export component Canvas inherits Rectangle {
                     height: parent.height;
                     viewbox-width: root.extent-x;
                     viewbox-height: root.extent-y;
-                    commands: root.shape(index, association, leg).commands;
-                    stroke: Associations.selected == index ? Theme.accent : Theme.muted;
+                    commands: root.shape(index, leg).commands;
+                    stroke: Associations.selected == index && Associations.selected-cif < 0 ? Theme.accent : Theme.muted;
+                    stroke-width: 1.5px * root.zoom;
+                }
+            }
+
+            for cif[index] in Associations.cifs: Rectangle {
+                property <Bounds> circle: root.cif-bounds(index, cif);
+                property <color> ink: Associations.selected-cif == index ? Theme.accent : Theme.cif;
+                width: view.content-width;
+                height: view.content-height;
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: root.extent-x;
+                    viewbox-height: root.extent-y;
+                    commands: Associations.cif-dashes(parent.circle, root.association-bounds(cif.association));
+                    stroke: parent.ink;
+                    stroke-width: 1.5px * root.zoom;
+                }
+                for source in cif.sources: Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: root.extent-x;
+                    viewbox-height: root.extent-y;
+                    commands: Associations.cif-line(parent.circle, root.entity-bounds(source));
+                    stroke: parent.ink;
+                    stroke-width: 1px * root.zoom;
+                }
+                Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: root.extent-x;
+                    viewbox-height: root.extent-y;
+                    commands: Associations.cif-arrow(parent.circle, root.entity-bounds(cif.target));
+                    stroke: parent.ink;
                     stroke-width: 1.5px * root.zoom;
                 }
             }
@@ -378,7 +438,9 @@ export component Canvas inherits Rectangle {
                 fixed: root.picking;
                 picked => {
                     root.pressed();
-                    if (root.picking) {
+                    if (root.tool == 3) {
+                        if (Associations.pick-cif(index)) { root.tool = 0; }
+                    } else if (root.picking) {
                         // The second click makes the association.
                         if (Associations.pick(index, root.snap)) { root.tool = 0; }
                     } else {
@@ -398,12 +460,14 @@ export component Canvas inherits Rectangle {
                 association: association;
                 zoom: root.zoom;
                 remaining: root.remaining;
-                selected: Associations.selected == index;
+                selected: Associations.selected == index && Associations.selected-cif < 0;
                 snap: root.snap;
                 fixed: root.picking;
                 picked => {
                     root.pressed();
-                    if (root.tool == 2) {
+                    if (root.tool == 3) {
+                        Associations.start-cif(index);
+                    } else if (root.tool == 2) {
                         Associations.add-leg(index);
                     } else {
                         Associations.select(index);
@@ -419,7 +483,7 @@ export component Canvas inherits Rectangle {
 
             for association[index] in Associations.list: Rectangle {
                 for leg in association.legs: Rectangle {
-                    property <LegShape> shape: root.shape(index, association, leg);
+                    property <LegShape> shape: root.shape(index, leg);
                     x: self.shape.label-x * root.zoom * 1px - self.width / 2;
                     y: self.shape.label-y * root.zoom * 1px - self.height / 2;
                     width: label.preferred-width + 8px * root.zoom;
@@ -432,6 +496,33 @@ export component Canvas inherits Rectangle {
                         color: Theme.text;
                     }
                 }
+            }
+
+            for cif[index] in Associations.cifs: Movable {
+                model-x: cif.x + root.cif-follow-x(cif);
+                model-y: cif.y + root.cif-follow-y(cif);
+                zoom: root.zoom;
+                width: 40px * root.zoom;
+                height: self.width;
+                border-radius: self.width / 2;
+                selected: Associations.selected-cif == index;
+                border-color: self.selected ? Theme.accent : Theme.cif;
+                snap: root.snap;
+                fixed: root.picking;
+                accessible-role: AccessibleRole.button;
+                accessible-label: "CIF";
+                picked => {
+                    root.pressed();
+                    if (!root.picking) { Associations.select-cif(index); }
+                }
+                dragged(x, y) => {
+                    Associations.drag-cif = x == 0 && y == 0 ? -1 : index;
+                    Associations.drag-x = x;
+                    Associations.drag-y = y;
+                }
+                dropped(x, y) => { Associations.move-cif(index, x, y); }
+
+                Text { text: "CIF"; font-size: 11px * root.zoom; font-weight: 700; color: Theme.cif; }
             }
         }
     }

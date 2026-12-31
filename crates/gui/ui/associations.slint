@@ -12,6 +12,20 @@ export struct LegView {
     identifying: bool,
     // Sideways offset, to tell apart the two legs of a reflexive association.
     bend: float,
+    // A CIF targets this leg.
+    cif: bool,
+}
+
+// The circle of a CIF and the ranks of what it links.
+export struct CifView {
+    association: int,
+    // Top left corner of the circle.
+    x: float,
+    y: float,
+    // Placed by the user: it no longer follows its association.
+    moved: bool,
+    target: int,
+    sources: [int],
 }
 
 export struct AssociationView {
@@ -48,6 +62,11 @@ export global Associations {
     in property <int> pending: -1;
     // The association waiting for the entity of a new leg, -1 for none.
     in property <int> adding: -1;
+    // The association waiting for the target of a CIF, -1 for none.
+    in property <int> adding-cif: -1;
+    out property <string> cif-hint: adding-cif >= 0
+        ? "Cliquez sur l'entité ciblée : les autres la déterminent. Échap annule."
+        : "Cliquez sur une association de trois pattes ou plus. Échap annule.";
     out property <string> hint: adding >= 0
         ? "Cliquez sur l'entité à ajouter à l'association. Échap annule."
         : pending < 0
@@ -57,6 +76,7 @@ export global Associations {
     // The drag in progress, that the legs follow.
     in-out property <int> drag-entity: -1;
     in-out property <int> drag-association: -1;
+    in-out property <int> drag-cif: -1;
     in-out property <float> drag-x;
     in-out property <float> drag-y;
 
@@ -68,6 +88,7 @@ export global Associations {
     callback add-leg(int);
     callback remove-leg(int);
     callback set-cardinality(int, int);
+    callback set-cif(int, bool);
     callback draft-role(int, string);
     callback set-identifying(int, bool);
     callback set-key-side(int);
@@ -79,4 +100,17 @@ export global Associations {
     callback move(int, float, float);
     // Association, entity, and the bend of the leg.
     pure callback shape(Bounds, Bounds, float) -> LegShape;
+
+    in property <[CifView]> cifs;
+    // Its association is selected too.
+    in property <int> selected-cif: -1;
+    // Click an association, then an entity, with the CIF tool.
+    callback start-cif(int);
+    callback pick-cif(int) -> bool;
+    callback select-cif(int);
+    callback move-cif(int, float, float);
+    // Path commands: the circle, then what the line reaches.
+    pure callback cif-line(Bounds, Bounds) -> string;
+    pure callback cif-dashes(Bounds, Bounds) -> string;
+    pure callback cif-arrow(Bounds, Bounds) -> string;
 }

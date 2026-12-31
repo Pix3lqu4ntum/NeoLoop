@@ -109,6 +109,9 @@ pub fn arrange(model: &Model, size: impl Fn(Object) -> Size) -> Vec<(Object, Pos
 pub struct AutoLayout {
     /// The positions to set: the new ones before `apply`, the old ones after.
     moves: Vec<(Object, Position)>,
+    /// The moved CIF circles, which go back to their association: none before
+    /// `apply`, what was removed after.
+    circles: Vec<(AssociationId, Vec<Option<Position>>)>,
 }
 
 impl AutoLayout {
@@ -118,20 +121,26 @@ impl AutoLayout {
     }
 
     pub fn with_sizes(model: &Model, size: impl Fn(Object) -> Size) -> Self {
+        let moved = model.associations.iter();
         Self {
             moves: arrange(model, size),
+            circles: moved
+                .filter(|(_, a)| !a.cif_positions.is_empty())
+                .map(|(id, _)| (id, Vec::new()))
+                .collect(),
         }
     }
 
     /// Whether every object already is where the command would put it.
     pub fn is_noop(&self, model: &Model) -> bool {
-        self.moves.iter().all(|&(object, target)| {
+        let placed = |&(object, target): &(Object, Position)| {
             let current = match object {
                 Object::Entity(id) => model.entities.get(id).map(|e| e.position),
                 Object::Association(id) => model.associations.get(id).map(|a| a.position),
             };
             current == Some(target)
-        })
+        };
+        self.circles.is_empty() && self.moves.iter().all(placed)
     }
 
     fn swap(&mut self, model: &mut Model) {
@@ -141,6 +150,9 @@ impl AutoLayout {
                 Object::Association(id) => &mut model.associations[id].position,
             };
             std::mem::swap(current, position);
+        }
+        for (id, circles) in &mut self.circles {
+            std::mem::swap(&mut model.associations[*id].cif_positions, circles);
         }
     }
 }

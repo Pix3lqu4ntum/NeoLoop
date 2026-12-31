@@ -91,6 +91,12 @@ component LegRow inherits VerticalLayout {
             commit => { root.commit(); }
         }
     }
+    if !root.binary: Option {
+        text: "Cible d'une CIF";
+        current: root.leg.cif;
+        revision: root.stamp;
+        toggled => { Associations.set-cif(root.rank, self.checked); }
+    }
     // Kept on a longer association read from a file, to be unchecked.
     if root.binary || root.leg.identifying: Option {
         text: "Identification relative (R)";

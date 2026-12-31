@@ -355,6 +355,35 @@ fn the_association_tool_adds_a_leg_to_the_clicked_association() {
 }
 
 #[test]
+fn the_cif_tool_draws_a_circle_that_is_dragged_and_deleted() {
+    let app = linked();
+    app.create_at(app.origin.0 + 40.0, app.origin.1 + 340.0);
+    app.window.global::<Associations>().invoke_add_leg(0);
+    app.drag(app.handle(2), (0.0, 0.0));
+    let association = (app.origin.0 + 290.0, app.origin.1 + 160.0);
+
+    app.press_key("c");
+    app.drag(association, (0.0, 0.0));
+    app.drag(app.handle(1), (0.0, 0.0));
+    let circle = |app: &App| app.state.borrow().0.cifs()[0].position;
+    let at = circle(&app);
+    let centre = |x: i32, y: i32| {
+        (
+            app.origin.0 + x as f32 + 20.0,
+            app.origin.1 + y as f32 + 20.0,
+        )
+    };
+
+    app.drag(centre(at.x, at.y), (50.0, 20.0));
+    assert_eq!((circle(&app).x, circle(&app).y), (at.x + 50, at.y + 20));
+
+    app.drag(centre(at.x + 50, at.y + 20), (0.0, 0.0));
+    app.press_key(Key::Delete);
+    assert!(app.state.borrow().0.cifs().is_empty());
+    assert_eq!(app.state.borrow().0.associations().len(), 1);
+}
+
+#[test]
 fn a_leg_asked_from_the_panel_takes_the_next_clicked_entity() {
     let app = linked();
     app.create_at(app.origin.0 + 40.0, app.origin.1 + 340.0);

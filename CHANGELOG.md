@@ -7,6 +7,7 @@
 - `gui`: the drawing area grows with the diagram.
 - `layout`: force-directed layout of a model, independent of the GUI.
 - `mcp`: MCP server over stdio, started with `neoloop --mcp`, to model, generate the MLD and SQL, lay the diagram out, and open and save files from an AI agent. It does not overwrite files it has not opened or written.
+- `gui`: the CIF tool (`C`) and the "Cible d'une CIF" check box of a leg. Each CIF is drawn as a circle that can be moved and deleted.
 - `core`: functional integrity constraints (CIF) on associations of three legs or more, removed when the legs change. A model with a CIF is saved as format version 2, which 0.1 refuses with a message.
 - `transform`, `sqlgen`: an association of three legs or more becomes a table. A leg with a maximum of 1 is its key, any other one a `UNIQUE` constraint, also listed in the MLD view.
 - `core`, `gui`: add and remove the legs of an association, up to any number. The same entity may be linked several times, each leg then taking a role. A `0,1` or `1,1` leg among three or more is warned, and relative identification is limited to two legs.
