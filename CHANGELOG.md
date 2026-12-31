@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.7 - It. 7: Application skeleton
+
+- `gui`: ribbon, tool palette, canvas with pan and zoom, and properties panel, on demonstration content.
+
 ## v0.0.6 - It. 5: SQL
 
 - `sqlgen`: generate PostgreSQL tables and constraints from the logical model.

@@ -1,0 +1,215 @@
+import { Theme } from "theme.slint";
+import { ToolButton } from "button.slint";
+
+component Separator inherits Rectangle {
+    width: 9px;
+    Rectangle { width: 1px; height: 56px; background: Theme.border; }
+}
+
+component Group inherits VerticalLayout {
+    in property <string> title;
+    spacing: 2px;
+    @children
+    Text { text: root.title; horizontal-alignment: center; font-size: 10px; color: Theme.muted; }
+}
+
+export component Ribbon inherits Rectangle {
+    in-out property <int> tab: 0;
+    in-out property <bool> show-properties: true;
+    in-out property <bool> show-status: true;
+    in-out property <bool> show-grid: true;
+    in-out property <bool> show-types: true;
+    in-out property <bool> snap;
+    in-out property <string> hint;
+    callback zoom-in;
+    callback zoom-out;
+    callback zoom-reset;
+
+    height: 102px;
+    background: Theme.surface;
+
+    VerticalLayout {
+        HorizontalLayout {
+            height: 30px;
+            padding-left: 8px;
+            spacing: 4px;
+            alignment: start;
+
+            for name[index] in ["Accueil", "Insertion", "Affichage", "Disposition", "Modèle"]: Rectangle {
+                width: label.preferred-width + 24px;
+                accessible-role: AccessibleRole.tab;
+                accessible-label: name;
+                label := Text {
+                    text: name;
+                    font-size: Theme.font;
+                    font-weight: root.tab == index ? 700 : 400;
+                    color: root.tab == index ? Theme.accent : Theme.text;
+                }
+                Rectangle {
+                    y: parent.height - 2px;
+                    height: 2px;
+                    background: root.tab == index ? Theme.accent : transparent;
+                }
+                TouchArea { clicked => { root.tab = index; } }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.border; }
+        if root.tab == 0: HorizontalLayout {
+            padding-left: 8px;
+            spacing: 4px;
+            alignment: start;
+        Group {
+                title: "Fichier";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Nouveau"; icon: @image-url("icons/new.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Ouvrir"; icon: @image-url("icons/open.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Enregistrer"; icon: @image-url("icons/save.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Exporter"; icon: @image-url("icons/export-image.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Imprimer"; icon: @image-url("icons/print.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+            Group {
+                title: "Presse-papiers";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Couper"; icon: @image-url("icons/cut.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Copier"; icon: @image-url("icons/copy.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Coller"; icon: @image-url("icons/paste.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Supprimer"; icon: @image-url("icons/delete.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+            Group {
+                title: "Historique";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Annuler"; icon: @image-url("icons/undo.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Rétablir"; icon: @image-url("icons/redo.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+    
+        }
+        if root.tab == 1: HorizontalLayout {
+            padding-left: 8px;
+            spacing: 4px;
+            alignment: start;
+        Group {
+                title: "Objets libres";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Ligne"; icon: @image-url("icons/line.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Flèche"; icon: @image-url("icons/arrow.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Rectangle"; icon: @image-url("icons/rectangle.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Ellipse"; icon: @image-url("icons/ellipse.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Texte"; icon: @image-url("icons/text.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Image"; icon: @image-url("icons/export-image.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+    
+        }
+        if root.tab == 2: HorizontalLayout {
+            padding-left: 8px;
+            spacing: 4px;
+            alignment: start;
+        Group {
+                title: "Panneaux";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Propriétés"; icon: @image-url("icons/panel.svg"); hint: "Afficher le panneau de propriétés"; active: root.show-properties; hovered-hint <=> root.hint; clicked => { root.show-properties = !root.show-properties; } }
+                    ToolButton { label: "État"; icon: @image-url("icons/types.svg"); hint: "Afficher la barre d'état"; active: root.show-status; hovered-hint <=> root.hint; clicked => { root.show-status = !root.show-status; } }
+                    ToolButton { label: "MLD textuel"; icon: @image-url("icons/mld.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Script SQL"; icon: @image-url("icons/sql.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Rubriques"; icon: @image-url("icons/dictionary.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+            Group {
+                title: "Canvas";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Grille"; icon: @image-url("icons/grid.svg"); hint: "Afficher la grille"; active: root.show-grid; hovered-hint <=> root.hint; clicked => { root.show-grid = !root.show-grid; } }
+                    ToolButton { label: "Aimanter"; icon: @image-url("icons/magnet.svg"); hint: "Aligner sur la grille au déplacement"; active: root.snap; hovered-hint <=> root.hint; clicked => { root.snap = !root.snap; } }
+                    ToolButton { label: "Types"; icon: @image-url("icons/types.svg"); hint: "Afficher les types de données"; active: root.show-types; hovered-hint <=> root.hint; clicked => { root.show-types = !root.show-types; } }
+                }
+            }
+            Separator { }
+            Group {
+                title: "Zoom";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Réduire"; icon: @image-url("icons/zoom-out.svg"); hint: "Zoom arrière (Cmd/Ctrl -)"; hovered-hint <=> root.hint; clicked => { root.zoom-out(); } }
+                    ToolButton { label: "100 %"; icon: @image-url("icons/fit.svg"); hint: "Taille réelle (Cmd/Ctrl 0)"; hovered-hint <=> root.hint; clicked => { root.zoom-reset(); } }
+                    ToolButton { label: "Agrandir"; icon: @image-url("icons/zoom-in.svg"); hint: "Zoom avant (Cmd/Ctrl +)"; hovered-hint <=> root.hint; clicked => { root.zoom-in(); } }
+                    ToolButton { label: "Ajuster"; icon: @image-url("icons/fit.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+    
+        }
+        if root.tab == 3: HorizontalLayout {
+            padding-left: 8px;
+            spacing: 4px;
+            alignment: start;
+        Group {
+                title: "Alignement";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "À gauche"; icon: @image-url("icons/align-left.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "En haut"; icon: @image-url("icons/align-top.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Répartir"; icon: @image-url("icons/distribute.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+            Group {
+                title: "Ordre";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Devant"; icon: @image-url("icons/front.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Derrière"; icon: @image-url("icons/back.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+            Group {
+                title: "Automatique";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "Organiser"; icon: @image-url("icons/layout.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+    
+        }
+        if root.tab == 4: HorizontalLayout {
+            padding-left: 8px;
+            spacing: 4px;
+            alignment: start;
+        Group {
+                title: "Formalisme";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "MCD"; icon: @image-url("icons/entity.svg"); hint: "Modèle conceptuel"; active: true; hovered-hint <=> root.hint; }
+                    ToolButton { label: "MLD"; icon: @image-url("icons/mld.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "UML"; icon: @image-url("icons/inheritance.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+            Group {
+                title: "Génération";
+                HorizontalLayout {
+                    spacing: 2px;
+                    ToolButton { label: "SQL"; icon: @image-url("icons/sql.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Vérifier"; icon: @image-url("icons/check.svg"); available: false; hovered-hint <=> root.hint; }
+                    ToolButton { label: "Dictionnaire"; icon: @image-url("icons/dictionary.svg"); available: false; hovered-hint <=> root.hint; }
+                }
+            }
+            Separator { }
+    
+        }
+    }
+
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
+}

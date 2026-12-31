@@ -4,3 +4,11 @@ Open-source, modern Merise data modeler (MCD/MLD/MPD) built in Rust + Slint. Lig
 
 > [!NOTE]
 > in active development
+
+## Running the application
+
+```sh
+cargo run -p gui
+```
+
+The GUI currently shows demonstration content. On Linux, install the libraries listed in [CONTRIBUTING.md](CONTRIBUTING.md) first.

@@ -28,7 +28,7 @@ enforced by the compiler, not just convention — keep it that way.
 
 On Linux, Slint needs a few system libraries:
 
-sudo apt-get install libxkbcommon-dev libxcb1-dev libx11-dev libgl1-mesa-dev
+sudo apt-get install libxkbcommon-dev libxcb1-dev libx11-dev libgl1-mesa-dev libfontconfig-dev
 
 
 ## Before opening a pull request

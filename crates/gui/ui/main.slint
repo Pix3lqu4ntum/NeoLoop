@@ -1,0 +1,86 @@
+import { Theme } from "theme.slint";
+import { Ribbon } from "toolbar.slint";
+import { Palette } from "palette.slint";
+import { Canvas } from "canvas.slint";
+import { Properties } from "properties.slint";
+import { EntityView } from "model.slint";
+
+export component MainWindow inherits Window {
+    title: "NeoLoop";
+    preferred-width: 1200px;
+    preferred-height: 760px;
+    min-width: 900px;
+    min-height: 620px;
+    background: Theme.surface;
+
+    // Demonstration content, until the model is connected (It. 8).
+    property <[EntityView]> demo: [
+        { name: "Client", x: 80, y: 100, attributes: [
+            { name: "num_client", type-name: "Compteur", identifier: true },
+            { name: "nom", type-name: "Variable(80)" },
+            { name: "email", type-name: "Variable(120)" },
+        ] },
+        { name: "Commande", x: 440, y: 260, attributes: [
+            { name: "num_commande", type-name: "Compteur", identifier: true },
+            { name: "date", type-name: "Date" },
+        ] },
+    ];
+
+    forward-focus: shortcuts;
+
+    shortcuts := FocusScope {
+        key-pressed(event) => {
+            // Control is Cmd on macOS.
+            if (event.modifiers.control) {
+                if (event.text == "+" || event.text == "=") { canvas.zoom-to(canvas.zoom * 1.2); return accept; }
+                if (event.text == "-") { canvas.zoom-to(canvas.zoom / 1.2); return accept; }
+                if (event.text == "0") { canvas.zoom-to(1); return accept; }
+                return reject;
+            }
+            if (event.text == "v" || event.text == Key.Escape) { palette.tool = 0; return accept; }
+            if (event.text == "e") { palette.tool = 1; return accept; }
+            if (event.text == "a") { palette.tool = 2; return accept; }
+            return reject;
+        }
+
+    VerticalLayout {
+        ribbon := Ribbon {
+            zoom-in => { canvas.zoom-to(canvas.zoom * 1.2); }
+            zoom-out => { canvas.zoom-to(canvas.zoom / 1.2); }
+            zoom-reset => { canvas.zoom-to(1); }
+        }
+
+        HorizontalLayout {
+            palette := Palette { }
+            canvas := Canvas {
+                entities: root.demo;
+                show-grid: ribbon.show-grid;
+                show-types: ribbon.show-types;
+                snap: ribbon.snap;
+                horizontal-stretch: 1;
+            }
+            if ribbon.show-properties: Properties {
+                has-selection: canvas.selected >= 0;
+                entity: canvas.entities[max(0, canvas.selected)];
+            }
+        }
+
+        // Where the MCD, MLD and SQL views will be switched.
+        if ribbon.show-status: Rectangle {
+            height: 32px;
+            background: Theme.surface;
+            Rectangle { y: 0; height: 1px; background: Theme.border; }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                spacing: 20px;
+                alignment: start;
+                Text { text: "MCD"; vertical-alignment: center; font-size: Theme.font; font-weight: 700; color: Theme.accent; }
+                Text { text: "MLD"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
+                Text { text: "SQL"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
+                Text { text: ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : "Contenu de démonstration"; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
+            }
+        }
+    }
+    }
+}
