@@ -5,3 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+neoloop-core = { version = "0.1.0", path = "../core" }
+transform = { version = "0.1.0", path = "../transform" }
+
+[dev-dependencies]
+insta = "1.49.0"

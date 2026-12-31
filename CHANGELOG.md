@@ -1,5 +1,9 @@
 # Changelog
 
+## v0.0.6 - It. 5: SQL
+
+- `sqlgen`: generate PostgreSQL tables and constraints from the logical model.
+
 ## v0.0.5 - It. 4: MCD to MLD
 
 - `transform`: turn entities and binary associations, identifying ones included, into tables, primary keys and foreign keys.
