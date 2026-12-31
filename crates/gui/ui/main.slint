@@ -78,6 +78,7 @@ export component MainWindow inherits Window {
         palette.tool = 0;
         Associations.drag-entity = -1;
         Associations.drag-association = -1;
+        Associations.drag-cif = -1;
         // The focused field may disappear with the previous model.
         shortcuts.focus();
     }
@@ -126,6 +127,7 @@ export component MainWindow inherits Window {
             if (event.text == "v" || event.text == Key.Escape) { palette.tool = 0; Associations.cancel(); return accept; }
             if (event.text == "e") { palette.tool = 1; return accept; }
             if (event.text == "a") { palette.tool = 2; return accept; }
+            if (event.text == "c") { palette.tool = 3; return accept; }
             if (event.text == Key.Delete || event.text == Key.Backspace) { root.delete-selected(); return accept; }
             return reject;
         }
@@ -196,7 +198,7 @@ export component MainWindow inherits Window {
                 spacing: 20px;
                 alignment: start;
                 ViewTabs { }
-                Text { text: root.message != "" ? root.message : palette.tool == 2 || Associations.adding >= 0 ? Associations.hint : ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
+                Text { text: root.message != "" ? root.message : palette.tool == 3 ? Associations.cif-hint : palette.tool == 2 || Associations.adding >= 0 ? Associations.hint : ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
             }
         }
     }

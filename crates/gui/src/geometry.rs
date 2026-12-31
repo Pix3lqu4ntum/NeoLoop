@@ -107,6 +107,85 @@ pub fn leg(association: Card, entity: Card, bend: f32) -> Leg {
     }
 }
 
+/// Side of the square that holds a CIF circle, one grid step.
+pub const CIF_SIZE: f32 = GRID;
+
+/// Where a CIF circle that was never moved goes: around the association, in the
+/// widest gap between the lines already leaving it. Gives the top left corner.
+pub fn cif_place(association: Card, taken: &[(f32, f32)]) -> (f32, f32) {
+    use std::f32::consts::TAU;
+
+    let (cx, cy) = association.center();
+    let mut angles: Vec<f32> = taken
+        .iter()
+        .map(|&(x, y)| (y - cy).atan2(x - cx).rem_euclid(TAU))
+        .collect();
+    angles.sort_by(f32::total_cmp);
+    let mut widest = (TAU / 4.0, -1.0);
+    for (rank, &from) in angles.iter().enumerate() {
+        let to = angles.get(rank + 1).copied().unwrap_or(angles[0] + TAU);
+        if to - from > widest.1 {
+            widest = ((from + to) / 2.0, to - from);
+        }
+    }
+    let (sin, cos) = widest.0.sin_cos();
+    let x = cx + cos * (association.width / 2.0 + 50.0);
+    let y = cy + sin * (association.height / 2.0 + 60.0);
+    ((x - CIF_SIZE / 2.0).max(0.0), (y - CIF_SIZE / 2.0).max(0.0))
+}
+
+/// The line from a CIF to one of the entities that determine its target. It
+/// ends under the card.
+pub fn line(cif: Card, entity: Card) -> String {
+    let (from, to) = (cif.center(), entity.center());
+    format!("M {:.1} {:.1} L {:.1} {:.1}", from.0, from.1, to.0, to.1)
+}
+
+/// The line from a CIF to its association. Paths have no dash style, so each
+/// dash is drawn.
+pub fn dashed_line(cif: Card, association: Card) -> String {
+    let (from, to) = (cif.center(), association.center());
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let length = dx.hypot(dy).max(1.0);
+    let at = |distance: f32| {
+        let part = distance.min(length) / length;
+        (from.0 + dx * part, from.1 + dy * part)
+    };
+    let mut commands = String::new();
+    for dash in 0..(length / 10.0).ceil() as usize {
+        let (start, end) = (at(10.0 * dash as f32), at(10.0 * dash as f32 + 6.0));
+        commands += &format!(
+            "M {:.1} {:.1} L {:.1} {:.1} ",
+            start.0, start.1, end.0, end.1
+        );
+    }
+    commands
+}
+
+/// The arrow from a CIF to the edge of its target.
+pub fn arrow(cif: Card, target: Card) -> String {
+    let (from, to) = (cif.center(), target.center());
+    let (dx, dy) = (from.0 - to.0, from.1 - to.1);
+    let length = dx.hypot(dy).max(1.0);
+    let edge = (target.width / 2.0 / dx.abs())
+        .min(target.height / 2.0 / dy.abs())
+        .min(1.0);
+    let tip = (to.0 + dx * edge, to.1 + dy * edge);
+    let (ux, uy) = (dx / length, dy / length);
+    // Two strokes leaning back from the tip.
+    let wing = |side: f32| {
+        (
+            tip.0 + ux * 10.0 - uy * 5.0 * side,
+            tip.1 + uy * 10.0 + ux * 5.0 * side,
+        )
+    };
+    let (left, right) = (wing(1.0), wing(-1.0));
+    format!(
+        "M {:.1} {:.1} L {:.1} {:.1} M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1}",
+        from.0, from.1, tip.0, tip.1, left.0, left.1, tip.0, tip.1, right.0, right.1
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,5 +244,30 @@ mod tests {
     fn cards_on_top_of_each_other_give_finite_values() {
         let leg = leg(card(0.0, 0.0), card(0.0, 0.0), 0.0);
         assert!(leg.label.0.is_finite() && leg.label.1.is_finite());
+    }
+
+    #[test]
+    fn a_cif_goes_where_no_line_leaves_the_association() {
+        let association = card(300.0, 300.0);
+        // Lines to the left, the right and below.
+        let taken = [(0.0, 320.0), (700.0, 320.0), (350.0, 700.0)];
+
+        let (x, y) = cif_place(association, &taken);
+
+        assert!(y < 300.0 - CIF_SIZE, "{y}");
+        assert!((x + CIF_SIZE / 2.0 - 350.0).abs() < 1.0, "{x}");
+        assert!(cif_place(card(0.0, 0.0), &[]).1 >= 0.0);
+    }
+
+    #[test]
+    fn the_arrow_stops_at_the_edge_of_its_target() {
+        let commands = arrow(card(0.0, 0.0), card(300.0, 0.0));
+        assert!(commands.starts_with("M 50.0 20.0 L 300.0 20.0"));
+        assert_eq!(
+            dashed_line(card(0.0, 0.0), card(20.0, 0.0))
+                .matches('M')
+                .count(),
+            2
+        );
     }
 }

@@ -154,3 +154,20 @@ fn a_layout_of_removed_objects_changes_nothing() {
 fn an_empty_model_has_nothing_to_move() {
     assert!(AutoLayout::new(&Model::new()).is_noop(&Model::new()));
 }
+
+#[test]
+fn moved_cif_circles_return_to_their_association() {
+    let mut model = shop();
+    let id = model.associations.keys().next().expect("one");
+    let moved = vec![Some(Position { x: 900, y: 900 })];
+    model.associations[id].cif_positions = moved.clone();
+    let mut editor = Editor::new(model);
+
+    let command = AutoLayout::new(editor.model());
+    editor.execute(command).unwrap();
+    assert!(editor.model().associations[id].cif_positions.is_empty());
+    assert!(AutoLayout::new(editor.model()).is_noop(editor.model()));
+
+    editor.undo();
+    assert_eq!(editor.model().associations[id].cif_positions, moved);
+}

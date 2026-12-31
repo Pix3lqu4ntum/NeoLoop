@@ -2,11 +2,12 @@
 
 use neoloop_core::{
     AddAssociation, AddLeg, Association, AssociationId, Cardinality, CommandError, EntityId, Leg,
-    Model, MoveAssociation, Position, RemoveLeg, SetCardinality, SetIdentification, SetKeySide,
+    Model, MoveAssociation, MoveCif, Position, RemoveLeg, SetCardinality, SetCif,
+    SetIdentification, SetKeySide,
 };
 
 use super::{AttributeData, Controller, Linking, Target, attribute_data, position, warning};
-use crate::geometry::{self, CARD_HEIGHT, GRID};
+use crate::geometry::{self, CARD_HEIGHT, CIF_SIZE, Card, GRID};
 
 const CIF_REMOVED: &str = "CIF supprimée : les pattes ont changé.";
 
@@ -30,6 +31,25 @@ pub struct LegData {
     pub role: String,
     pub identifying: bool,
     pub bend: f32,
+    /// A CIF targets this leg.
+    pub cif: bool,
+}
+
+/// The circle of a CIF and what it links.
+#[derive(PartialEq)]
+pub struct CifData {
+    /// Rank of the association.
+    pub association: usize,
+    /// Rank of the targeted leg.
+    pub leg: usize,
+    /// Top left corner of the circle.
+    pub position: Position,
+    /// Placed by the user, so it does not follow the association.
+    pub moved: bool,
+    /// Rank of the targeted entity.
+    pub target: usize,
+    /// Ranks of the entities that determine it, once each.
+    pub sources: Vec<usize>,
 }
 
 #[derive(PartialEq)]
@@ -125,12 +145,166 @@ impl Controller {
                                 role,
                                 identifying,
                                 bend: bend(&association.legs, rank),
+                                cif: leg.cif_target,
                             })
                         })
                         .collect(),
                 }
             })
             .collect()
+    }
+
+    pub fn cifs(&self) -> Vec<CifData> {
+        let model = self.editor.model();
+        let entities = self.ids();
+        let rank = |id| entities.iter().position(|&other| other == id);
+        let mut cifs = Vec::new();
+        for (index, (_, association)) in model.associations.iter().enumerate() {
+            let card = Card {
+                x: association.position.x as f32,
+                y: association.position.y as f32,
+                width: self.association_width(association),
+                height: CARD_HEIGHT + 24.0 * association.attributes.len() as f32,
+            };
+            // The legs, then the circles placed so far.
+            let mut taken: Vec<_> = association
+                .legs
+                .iter()
+                .map(|leg| self.entity_center(leg.entity_id))
+                .collect();
+            for leg in association.cif_targets() {
+                let moved = association.cif_position(leg);
+                let place = moved.unwrap_or_else(|| {
+                    let (x, y) = geometry::cif_place(card, &taken);
+                    position(x, y)
+                });
+                taken.push((
+                    place.x as f32 + CIF_SIZE / 2.0,
+                    place.y as f32 + CIF_SIZE / 2.0,
+                ));
+                let mut sources = Vec::new();
+                for (other, source) in association.legs.iter().enumerate() {
+                    if let Some(source) = rank(source.entity_id)
+                        && other != leg
+                        && !sources.contains(&source)
+                    {
+                        sources.push(source);
+                    }
+                }
+                let Some(target) = rank(association.legs[leg].entity_id) else {
+                    continue;
+                };
+                cifs.push(CifData {
+                    association: index,
+                    leg,
+                    position: place,
+                    moved: moved.is_some(),
+                    target,
+                    sources,
+                });
+            }
+        }
+        cifs
+    }
+
+    /// Rank of the selected circle in [`Controller::cifs`]. Its association is
+    /// selected too, so that the panel shows the legs.
+    pub fn selected_cif(&self) -> Option<usize> {
+        let selected = (self.selected_association()?, self.selected_cif?);
+        let cifs = self.cifs();
+        cifs.iter()
+            .position(|cif| (cif.association, cif.leg) == selected)
+    }
+
+    pub fn select_cif(&mut self, index: i32) {
+        let cifs = self.cifs();
+        let found = usize::try_from(index).ok().and_then(|i| cifs.get(i));
+        if let Some(cif) = found {
+            self.select_association(cif.association as i32);
+            self.selected_cif = Some(cif.leg);
+        }
+    }
+
+    pub fn move_cif(&mut self, index: i32, x: f32, y: f32) {
+        self.commit_draft();
+        let cifs = self.cifs();
+        let found = usize::try_from(index).ok().and_then(|i| cifs.get(i));
+        let Some(cif) = found else { return };
+        let target = position(x, y);
+        if let Some(id) = self.association_at(cif.association as i32)
+            && cif.position != target
+        {
+            self.execute(MoveCif::new(id, cif.leg, target));
+        }
+    }
+
+    /// The check box of a leg of the selected association.
+    pub fn set_cif(&mut self, leg: i32, target: bool) {
+        self.commit_draft();
+        self.selected_cif = None;
+        if let Some((id, rank, current)) = self.selected_leg(leg)
+            && current.cif_target != target
+        {
+            self.execute(SetCif::new(id, rank, target));
+        }
+    }
+
+    /// Rank of the association that waits for the target of a CIF.
+    pub fn adding_cif(&self) -> Option<usize> {
+        match self.linking {
+            Some(Linking::Cif(adding)) => {
+                self.association_ids().iter().position(|&id| id == adding)
+            }
+            _ => None,
+        }
+    }
+
+    /// Click an association with the CIF tool.
+    pub fn start_cif(&mut self, index: i32) {
+        self.select_association(index);
+        self.linking = None;
+        let Some(id) = self.selected_association else {
+            return;
+        };
+        if self.editor.model().associations[id].legs.len() < 3 {
+            self.message = Some(super::explain(&CommandError::CifOnBinary));
+        } else {
+            self.message = None;
+            self.linking = Some(Linking::Cif(id));
+        }
+    }
+
+    /// Click an entity with the CIF tool. Returns `true` once the CIF is there
+    /// or the panel has to designate the leg, so that the tool is left.
+    pub fn pick_cif(&mut self, index: i32) -> bool {
+        self.commit_draft();
+        let (Some(Linking::Cif(id)), Some(entity)) = (self.linking, self.id_at(index)) else {
+            return false;
+        };
+        let Some(association) = self.editor.model().associations.get(id) else {
+            return false;
+        };
+        let legs: Vec<_> = (0..association.legs.len())
+            .filter(|&rank| association.legs[rank].entity_id == entity)
+            .collect();
+        match legs[..] {
+            [] => {
+                self.message = Some("Cette entité n'est pas liée à l'association.");
+                return false;
+            }
+            [rank] => {
+                if !association.legs[rank].cif_target {
+                    self.execute(SetCif::new(id, rank, true));
+                }
+            }
+            _ => {
+                self.message = Some(
+                    "Cette entité a plusieurs pattes : cochez « Cible d'une CIF » sur la bonne.",
+                );
+            }
+        }
+        self.linking = None;
+        true
     }
 
     pub fn selected_association(&self) -> Option<usize> {
@@ -143,6 +317,7 @@ impl Controller {
         self.added = None;
         self.cancel_adding_leg();
         self.selected = None;
+        self.selected_cif = None;
         self.selected_association = self.association_at(index);
         self.stamp += 1;
     }
@@ -186,6 +361,7 @@ impl Controller {
     pub fn remove_leg(&mut self, leg: i32) {
         self.commit_draft();
         self.linking = None;
+        self.selected_cif = None;
         if let Some((id, rank, _)) = self.selected_leg(leg) {
             if self.execute(RemoveLeg::new(id, rank)) == Some(true) {
                 self.message = Some(CIF_REMOVED);
@@ -228,7 +404,7 @@ impl Controller {
     /// Selecting something else gives up the new leg. The first entity of a new
     /// association stays: the tool only leaves it on `Esc` or another tool.
     pub(super) fn cancel_adding_leg(&mut self) {
-        if matches!(self.linking, Some(Linking::Leg(_))) {
+        if matches!(self.linking, Some(Linking::Leg(_) | Linking::Cif(_))) {
             self.linking = None;
         }
     }
@@ -269,6 +445,15 @@ impl Controller {
 
     /// Halfway between the two entities, or beside the entity of a reflexive
     /// association, and lower while it would cover another association.
+    fn entity_center(&self, id: EntityId) -> (f32, f32) {
+        let entity = &self.editor.model().entities[id];
+        let height = CARD_HEIGHT + 24.0 * entity.attributes.len() as f32;
+        (
+            entity.position.x as f32 + self.entity_width(id) / 2.0,
+            entity.position.y as f32 + height / 2.0,
+        )
+    }
+
     fn free_place(
         &self,
         association: &Association,
@@ -278,15 +463,7 @@ impl Controller {
     ) -> Position {
         let model = self.editor.model();
         let width = self.association_width(association);
-        let center = |id: EntityId| {
-            let entity = &model.entities[id];
-            let height = CARD_HEIGHT + 24.0 * entity.attributes.len() as f32;
-            (
-                entity.position.x as f32 + self.entity_width(id) / 2.0,
-                entity.position.y as f32 + height / 2.0,
-            )
-        };
-        let (a, mut b) = (center(first), center(second));
+        let (a, mut b) = (self.entity_center(first), self.entity_center(second));
         if first == second {
             b.0 += 2.0 * (self.entity_width(first) / 2.0 + width);
         }
@@ -663,5 +840,79 @@ mod tests {
         controller.select(-1);
         assert_eq!(controller.adding_leg(), None);
         assert!(!controller.pick(0, false));
+    }
+
+    /// An association of three legs between three entities.
+    fn ternary() -> Controller {
+        let mut controller = linked();
+        controller.create_entity(0.0, 400.0);
+        controller.add_leg(0);
+        controller.pick(2, false);
+        controller
+    }
+
+    #[test]
+    fn the_cif_tool_targets_the_clicked_entity() {
+        let mut controller = ternary();
+        controller.start_cif(0);
+        assert_eq!(controller.adding_cif(), Some(0));
+        controller.create_entity(600.0, 600.0);
+        controller.start_cif(0);
+        assert!(!controller.pick_cif(3));
+        assert!(controller.message().contains("pas liée"));
+        assert!(controller.pick_cif(1));
+
+        let cifs = controller.cifs();
+        assert_eq!((cifs[0].target, cifs[0].moved), (1, false));
+        assert_eq!(cifs[0].sources, [0, 2]);
+        assert!(controller.associations()[0].legs[1].cif);
+    }
+
+    #[test]
+    fn a_binary_association_takes_no_cif() {
+        let mut controller = linked();
+        controller.start_cif(0);
+        assert_eq!(controller.adding_cif(), None);
+        assert!(controller.message().contains("cardinalité 1"));
+    }
+
+    #[test]
+    fn a_leg_designates_the_target_when_its_entity_has_several() {
+        let mut controller = ternary();
+        controller.add_leg(0);
+        controller.pick(0, false);
+        controller.start_cif(0);
+        assert!(controller.pick_cif(0));
+        assert!(controller.message().contains("plusieurs pattes"));
+        assert!(controller.cifs().is_empty());
+
+        controller.set_cif(3, true);
+        assert_eq!(controller.cifs()[0].leg, 3);
+    }
+
+    #[test]
+    fn a_cif_is_moved_and_deleted_without_its_association() {
+        let mut controller = ternary();
+        controller.set_cif(0, true);
+        controller.move_cif(0, 600.0, 40.0);
+        assert_eq!(controller.cifs()[0].position, Position { x: 600, y: 40 });
+
+        controller.select_cif(0);
+        assert_eq!(controller.selected_cif(), Some(0));
+        controller.delete_selected();
+        assert!(controller.cifs().is_empty());
+        assert_eq!(controller.associations().len(), 1);
+
+        controller.undo();
+        assert!(controller.cifs()[0].moved);
+    }
+
+    #[test]
+    fn changing_the_legs_says_that_the_cif_is_gone() {
+        let mut controller = ternary();
+        controller.set_cif(0, true);
+        controller.remove_leg(2);
+        assert!(controller.cifs().is_empty());
+        assert_eq!(controller.message(), CIF_REMOVED);
     }
 }

@@ -3,7 +3,7 @@
 
 mod associations;
 
-pub use associations::{AssociationData, LegData};
+pub use associations::{AssociationData, CifData, LegData};
 
 use std::rc::Rc;
 
@@ -12,7 +12,7 @@ use neoloop_core::{
     AddAssociationAttribute, AddAttribute, AddEntity, AssociationId, Attribute, AttributeId,
     Command, CommandError, DataType, Editor, EntityId, IntegerWidth, Model, MoveAttribute,
     MoveEntity, Position, RemoveAssociation, RemoveAttribute, RemoveEntity, RenameAssociation,
-    RenameEntity, SetRole, TextProperties, UpdateAttribute, Warning,
+    RenameEntity, SetCif, SetRole, TextProperties, UpdateAttribute, Warning,
 };
 
 use crate::geometry::{self, Measure};
@@ -160,6 +160,8 @@ enum Linking {
     From(EntityId),
     /// One more leg of an association.
     Leg(AssociationId),
+    /// The target of a CIF of an association.
+    Cif(AssociationId),
 }
 
 #[derive(Default)]
@@ -168,6 +170,8 @@ pub struct Controller {
     selected: Option<EntityId>,
     /// At most one of this and `selected` is set.
     selected_association: Option<AssociationId>,
+    /// The targeted leg of the CIF selected on the selected association.
+    selected_cif: Option<usize>,
     linking: Option<Linking>,
     last_association_number: u32,
     /// A text being typed. It keeps the object it was typed for, since the
@@ -296,6 +300,7 @@ impl Controller {
         self.cancel_adding_leg();
         self.selected = self.id_at(index);
         self.selected_association = None;
+        self.selected_cif = None;
         self.stamp += 1;
     }
 
@@ -472,6 +477,7 @@ impl Controller {
         self.last_number = number;
         self.added = None;
         self.selected_association = None;
+        self.selected_cif = None;
         self.selected = self.execute(AddEntity::at(name, position(x, y)));
         self.stamp += 1;
     }
@@ -572,7 +578,12 @@ impl Controller {
             // The selection may be an entity that an undo removed.
             let _ = self.editor.execute(RemoveEntity::new(id));
         }
-        if let Some(id) = self.selected_association.take() {
+        // A selected CIF is deleted alone.
+        if let Some(leg) = self.selected_cif.take()
+            && let Some(id) = self.selected_association
+        {
+            let _ = self.editor.execute(SetCif::new(id, leg, false));
+        } else if let Some(id) = self.selected_association.take() {
             let _ = self.editor.execute(RemoveAssociation::new(id));
         }
     }
@@ -590,6 +601,7 @@ impl Controller {
         self.added = None;
         self.message = None;
         self.linking = None;
+        self.selected_cif = None;
         self.editor.undo();
         self.stamp += 1;
     }
@@ -599,6 +611,7 @@ impl Controller {
         self.added = None;
         self.message = None;
         self.linking = None;
+        self.selected_cif = None;
         self.editor.redo();
         self.stamp += 1;
     }

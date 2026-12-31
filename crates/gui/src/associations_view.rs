@@ -7,8 +7,8 @@ use neoloop_core::Position;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AssociationView, Associations, Bounds, LegShape, LegView, MainWindow, attribute_view,
-    controller::{AssociationData, Controller, LegData},
+    AssociationView, Associations, Bounds, CifView, LegShape, LegView, MainWindow, attribute_view,
+    controller::{AssociationData, CifData, Controller, LegData},
     geometry::{self, Card},
 };
 
@@ -23,6 +23,7 @@ fn leg_view(leg: &LegData) -> LegView {
         role: leg.role.as_str().into(),
         identifying: leg.identifying,
         bend: leg.bend,
+        cif: leg.cif,
     }
 }
 
@@ -42,11 +43,25 @@ fn association_view(association: &AssociationData) -> AssociationView {
     }
 }
 
+fn cif_view(cif: &CifData) -> CifView {
+    let sources: Vec<i32> = cif.sources.iter().map(|&rank| rank as i32).collect();
+    CifView {
+        association: cif.association as i32,
+        x: cif.position.x as f32,
+        y: cif.position.y as f32,
+        moved: cif.moved,
+        target: cif.target as i32,
+        sources: ModelRc::new(VecModel::from(sources)),
+    }
+}
+
 /// Rows are updated in place, as those of entities.
 #[derive(Default)]
 pub struct View {
     rows: Rc<VecModel<AssociationView>>,
     shown: Vec<AssociationData>,
+    cifs: Rc<VecModel<CifView>>,
+    shown_cifs: Vec<CifData>,
     /// Those of the selection, edited in the panel.
     legs: Rc<VecModel<LegView>>,
     key_sides: Rc<VecModel<SharedString>>,
@@ -80,6 +95,18 @@ impl View {
                 self.rows.set_row_data(index, association_view(association));
             }
         }
+        let cifs = controller.cifs();
+        while self.cifs.row_count() > cifs.len() {
+            self.cifs.remove(self.cifs.row_count() - 1);
+        }
+        for (index, cif) in cifs.iter().enumerate() {
+            if index >= self.cifs.row_count() {
+                self.cifs.push(cif_view(cif));
+            } else if self.shown_cifs.get(index) != Some(cif) {
+                self.cifs.set_row_data(index, cif_view(cif));
+            }
+        }
+        self.shown_cifs = cifs;
         // In place too, so that the role being typed keeps the focus.
         let selected = controller.selected_association();
         let selected = selected.map(|index| &associations[index]);
@@ -111,6 +138,8 @@ impl View {
         global.set_selected(rank(controller.selected_association()));
         global.set_pending(rank(controller.linking()));
         global.set_adding(rank(controller.adding_leg()));
+        global.set_adding_cif(rank(controller.adding_cif()));
+        global.set_selected_cif(rank(controller.selected_cif()));
         global.set_key_side(key_side);
     }
 }
@@ -119,6 +148,7 @@ pub fn connect(window: &MainWindow, state: &State) {
     let global = window.global::<Associations>();
     global.set_list(ModelRc::from(state.borrow().1.associations.rows.clone()));
 
+    global.set_cifs(ModelRc::from(state.borrow().1.associations.cifs.clone()));
     global.set_legs(ModelRc::from(state.borrow().1.associations.legs.clone()));
     global.set_key_sides(ModelRc::from(
         state.borrow().1.associations.key_sides.clone(),
@@ -148,6 +178,14 @@ pub fn connect(window: &MainWindow, state: &State) {
     let run = act(window);
     global.on_remove_leg(move |leg| run(&|c| c.remove_leg(leg)));
     let run = act(window);
+    global.on_set_cif(move |leg, value| run(&|c| c.set_cif(leg, value)));
+    let run = act(window);
+    global.on_start_cif(move |index| run(&|c| c.start_cif(index)));
+    let run = act(window);
+    global.on_select_cif(move |index| run(&|c| c.select_cif(index)));
+    let run = act(window);
+    global.on_move_cif(move |index, x, y| run(&|c| c.move_cif(index, x, y)));
+    let run = act(window);
     global.on_set_cardinality(move |leg, choice| run(&|c| c.set_cardinality(leg, choice)));
     let run = act(window);
     global.on_set_identifying(move |leg, value| run(&|c| c.set_identifying(leg, value)));
@@ -170,13 +208,31 @@ pub fn connect(window: &MainWindow, state: &State) {
         linked
     });
 
-    global.on_shape(|association, entity, bend| {
-        let card = |bounds: Bounds| Card {
-            x: bounds.x,
-            y: bounds.y,
-            width: bounds.width,
-            height: bounds.height,
+    let weak = window.as_weak();
+    let shared = state.clone();
+    global.on_pick_cif(move |index| {
+        let Some(window) = weak.upgrade() else {
+            return false;
         };
+        let (ref mut controller, ref mut view) = *shared.borrow_mut();
+        let done = controller.pick_cif(index);
+        view.refresh(&window, controller);
+        done
+    });
+
+    let card = |bounds: Bounds| Card {
+        x: bounds.x,
+        y: bounds.y,
+        width: bounds.width,
+        height: bounds.height,
+    };
+    global.on_cif_line(move |cif, entity| geometry::line(card(cif), card(entity)).into());
+    global.on_cif_dashes(move |cif, association| {
+        geometry::dashed_line(card(cif), card(association)).into()
+    });
+    global.on_cif_arrow(move |cif, target| geometry::arrow(card(cif), card(target)).into());
+
+    global.on_shape(move |association, entity, bend| {
         let leg = geometry::leg(card(association), card(entity), bend);
         LegShape {
             commands: leg.commands.into(),

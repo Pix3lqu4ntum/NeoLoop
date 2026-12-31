@@ -21,7 +21,7 @@ export component Palette inherits Rectangle {
         ToolButton { width: 64px; label: "Cassure"; icon: @image-url("icons/break.svg"); available: false; hovered-hint <=> root.hint; }
         ToolButton { width: 64px; label: "Héritage"; icon: @image-url("icons/inheritance.svg"); available: false; hovered-hint <=> root.hint; }
         ToolButton { width: 64px; label: "Contrainte"; icon: @image-url("icons/constraint.svg"); available: false; hovered-hint <=> root.hint; }
-        ToolButton { width: 64px; label: "CIF"; icon: @image-url("icons/cif.svg"); available: false; hovered-hint <=> root.hint; }
+        ToolButton { width: 64px; label: "CIF"; icon: @image-url("icons/cif.svg"); hint: "Poser une CIF : une association, puis l'entité ciblée (C)"; active: root.tool == 3; hovered-hint <=> root.hint; clicked => { root.tool = 3; } }
         ToolButton { width: 64px; label: "Règle"; icon: @image-url("icons/rule.svg"); available: false; hovered-hint <=> root.hint; }
     }
 
