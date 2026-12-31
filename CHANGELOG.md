@@ -6,6 +6,7 @@
 - `gui`: the drawing area grows with the diagram.
 - `layout`: force-directed layout of a model, independent of the GUI.
 - `mcp`: MCP server over stdio, started with `neoloop --mcp`, to model, generate the MLD and SQL, lay the diagram out, and open and save files from an AI agent. It does not overwrite files it has not opened or written.
+- `core`, `gui`: add and remove the legs of an association, up to any number. The same entity may be linked several times, each leg then taking a role. A `0,1` or `1,1` leg among three or more is warned, and relative identification is limited to two legs.
 
 ## v0.1.0 - From a blank canvas to a SQL script
 

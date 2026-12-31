@@ -336,3 +336,38 @@ fn organising_the_diagram_is_one_step_that_can_be_undone() {
     app.window.invoke_undo();
     assert_eq!(positions(), before);
 }
+
+#[test]
+fn the_association_tool_adds_a_leg_to_the_clicked_association() {
+    let app = linked();
+    app.create_at(app.origin.0 + 40.0, app.origin.1 + 340.0);
+    let handle = (app.origin.0 + 290.0, app.origin.1 + 160.0);
+
+    app.press_key("a");
+    app.drag(handle, (0.0, 0.0));
+    app.drag(app.handle(2), (0.0, 0.0));
+
+    assert_eq!(app.state.borrow().0.associations()[0].legs.len(), 3);
+    // The association did not move, and the tool is left.
+    assert_eq!(association_position(&app), (260, 140));
+    app.drag(app.handle(0), (40.0, 0.0));
+    assert_eq!(app.position(0), (80, 40));
+}
+
+#[test]
+fn a_leg_asked_from_the_panel_takes_the_next_clicked_entity() {
+    let app = linked();
+    app.create_at(app.origin.0 + 40.0, app.origin.1 + 340.0);
+
+    app.window.global::<Associations>().invoke_add_leg(0);
+    app.drag(app.handle(2), (30.0, 0.0));
+
+    assert_eq!(app.state.borrow().0.associations()[0].legs.len(), 3);
+    // The click that linked it did not move it.
+    assert_eq!(app.position(2), (40, 340));
+
+    app.window.global::<Associations>().invoke_add_leg(0);
+    app.press_key(Key::Escape);
+    app.drag(app.handle(2), (0.0, 0.0));
+    assert_eq!(app.state.borrow().0.associations()[0].legs.len(), 3);
+}

@@ -51,11 +51,26 @@ component LegRow inherits VerticalLayout {
     in property <LegView> leg;
     in property <int> rank;
     in property <int> stamp;
+    // The association has two legs.
+    in property <bool> binary;
     callback commit;
 
     spacing: 4px;
 
-    Label { text: "Patte " + (root.rank + 1) + " : " + root.leg.entity-name; overflow: elide; }
+    HorizontalLayout {
+        spacing: 4px;
+        Label {
+            text: "Patte " + (root.rank + 1) + " : " + root.leg.entity-name;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        SmallButton {
+            text: "×";
+            enabled: !root.binary;
+            accessible-label: "Retirer la patte";
+            clicked => { Associations.remove-leg(root.rank); }
+        }
+    }
     HorizontalLayout {
         spacing: 6px;
         Choice {
@@ -76,7 +91,8 @@ component LegRow inherits VerticalLayout {
             commit => { root.commit(); }
         }
     }
-    Option {
+    // Kept on a longer association read from a file, to be unchecked.
+    if root.binary || root.leg.identifying: Option {
         text: "Identification relative (R)";
         enabled: root.leg.cardinality == 1;
         current: root.leg.identifying;
@@ -308,7 +324,12 @@ export component Properties inherits Rectangle {
                 leg: leg;
                 rank: index;
                 stamp: root.stamp;
+                binary: Associations.legs.length == 2;
                 commit => { root.commit-name(); }
+            }
+            if root.association: Button {
+                text: "Ajouter une patte";
+                clicked => { Associations.add-leg(Associations.selected); }
             }
             if Associations.key-sides.length > 0: Label { text: "Clé étrangère portée par"; }
             if Associations.key-sides.length > 0: Choice {

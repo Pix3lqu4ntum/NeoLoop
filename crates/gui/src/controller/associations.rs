@@ -1,11 +1,11 @@
 //! What the window does with associations.
 
 use neoloop_core::{
-    AddAssociation, Association, AssociationId, Cardinality, EntityId, Leg, Model, MoveAssociation,
-    Position, SetCardinality, SetIdentification, SetKeySide,
+    AddAssociation, AddLeg, Association, AssociationId, Cardinality, CommandError, EntityId, Leg,
+    Model, MoveAssociation, Position, RemoveLeg, SetCardinality, SetIdentification, SetKeySide,
 };
 
-use super::{AttributeData, Controller, Target, attribute_data, position, warning};
+use super::{AttributeData, Controller, Linking, Target, attribute_data, position, warning};
 use crate::geometry::{self, CARD_HEIGHT, GRID};
 
 /// In the order the panel lists them.
@@ -81,11 +81,7 @@ impl Controller {
             .associations
             .iter()
             .map(|(id, association)| {
-                let reflexive = association
-                    .legs
-                    .iter()
-                    .all(|l| l.entity_id == association.legs[0].entity_id);
-                let (key_sides, key_side) = key_sides(model, association, reflexive);
+                let (key_sides, key_side) = key_sides(model, association);
                 AssociationData {
                     key_sides,
                     key_side,
@@ -126,11 +122,7 @@ impl Controller {
                                     .expect("every cardinality is listed"),
                                 role,
                                 identifying,
-                                bend: match (reflexive, rank) {
-                                    (false, _) => 0.0,
-                                    (true, 0) => 1.0,
-                                    (true, _) => -1.0,
-                                },
+                                bend: bend(&association.legs, rank),
                             })
                         })
                         .collect(),
@@ -147,6 +139,7 @@ impl Controller {
     pub fn select_association(&mut self, index: i32) {
         self.commit_draft();
         self.added = None;
+        self.cancel_adding_leg();
         self.selected = None;
         self.selected_association = self.association_at(index);
         self.stamp += 1;
@@ -154,28 +147,84 @@ impl Controller {
 
     /// Rank of the first entity clicked with the association tool.
     pub fn linking(&self) -> Option<usize> {
-        let linking = self.linking?;
-        self.ids().iter().position(|&id| id == linking)
+        match self.linking {
+            Some(Linking::From(first)) => self.ids().iter().position(|&id| id == first),
+            _ => None,
+        }
     }
 
-    /// Click an entity with the association tool. The second click links it to
-    /// the first one, and returns `true`.
+    /// Rank of the association that waits for the entity of a new leg.
+    pub fn adding_leg(&self) -> Option<usize> {
+        match self.linking {
+            Some(Linking::Leg(adding)) => {
+                self.association_ids().iter().position(|&id| id == adding)
+            }
+            _ => None,
+        }
+    }
+
+    /// Ask for the entity of a new leg.
+    pub fn add_leg(&mut self, index: i32) {
+        self.select_association(index);
+        self.linking = None;
+        let Some(id) = self.selected_association else {
+            return;
+        };
+        if self.editor.model().associations[id]
+            .identification
+            .is_some()
+        {
+            self.message = Some(super::explain(&CommandError::IdentifyingAssociation));
+        } else {
+            self.message = None;
+            self.linking = Some(Linking::Leg(id));
+        }
+    }
+
+    pub fn remove_leg(&mut self, leg: i32) {
+        self.commit_draft();
+        self.linking = None;
+        if let Some((id, rank, _)) = self.selected_leg(leg) {
+            self.execute(RemoveLeg::new(id, rank));
+            // The rows below now show other legs.
+            self.stamp += 1;
+        }
+    }
+
+    /// Click an entity with the association tool, or for a new leg. Returns
+    /// `true` once something is linked.
     pub fn pick(&mut self, index: i32, snap: bool) -> bool {
         self.commit_draft();
-        let Some(second) = self.id_at(index) else {
+        let Some(entity) = self.id_at(index) else {
             return false;
         };
-        let first = self.linking.take();
-        let Some(first) = first.filter(|&id| self.editor.model().entities.contains_key(id)) else {
-            self.linking = Some(second);
-            return false;
-        };
-        self.create_association(first, second, snap);
-        true
+        match self.linking.take() {
+            Some(Linking::Leg(id)) if self.editor.model().associations.contains_key(id) => {
+                self.execute(AddLeg::new(id, entity));
+                self.stamp += 1;
+                true
+            }
+            Some(Linking::From(first)) if self.editor.model().entities.contains_key(first) => {
+                self.create_association(first, entity, snap);
+                true
+            }
+            _ => {
+                self.linking = Some(Linking::From(entity));
+                false
+            }
+        }
     }
 
     pub fn cancel_linking(&mut self) {
         self.linking = None;
+    }
+
+    /// Selecting something else gives up the new leg. The first entity of a new
+    /// association stays: the tool only leaves it on `Esc` or another tool.
+    pub(super) fn cancel_adding_leg(&mut self) {
+        if matches!(self.linking, Some(Linking::Leg(_))) {
+            self.linking = None;
+        }
     }
 
     fn create_association(&mut self, first: EntityId, second: EntityId, snap: bool) {
@@ -321,13 +370,26 @@ impl Controller {
     }
 }
 
+/// How far a leg is pushed sideways, so that those towards one same entity do
+/// not cover each other.
+fn bend(legs: &[Leg], rank: usize) -> f32 {
+    let same = |leg: &&Leg| leg.entity_id == legs[rank].entity_id;
+    let shared = legs.iter().filter(same).count();
+    let before = legs[..rank].iter().filter(same).count();
+    (shared - 1) as f32 - 2.0 * before as f32
+}
+
 /// Only a one-to-one association leaves a choice, and identification makes it.
-fn key_sides(model: &Model, association: &Association, reflexive: bool) -> (Vec<String>, usize) {
+fn key_sides(model: &Model, association: &Association) -> (Vec<String>, usize) {
     let single = |l: &Leg| matches!(l.cardinality, Cardinality::ZeroOne | Cardinality::OneOne);
-    if association.identification.is_some() || !association.legs.iter().all(single) {
+    if association.identification.is_some()
+        || association.legs.len() != 2
+        || !association.legs.iter().all(single)
+    {
         return (Vec::new(), 0);
     }
     let mut sides = vec!["Automatique".to_owned()];
+    let reflexive = association.legs[0].entity_id == association.legs[1].entity_id;
     sides.extend(association.legs.iter().enumerate().map(|(rank, leg)| {
         let name = &model.entities[leg.entity_id].name;
         match &leg.role {
@@ -540,5 +602,58 @@ mod tests {
 
         controller.undo();
         assert_eq!(controller.associations().len(), 1);
+    }
+
+    #[test]
+    fn a_third_leg_is_added_and_removed() {
+        let mut controller = linked();
+        controller.create_entity(200.0, 400.0);
+        let place = controller.associations()[0].position;
+
+        controller.add_leg(0);
+        assert_eq!(controller.adding_leg(), Some(0));
+        assert!(controller.pick(2, false));
+        assert_eq!(controller.adding_leg(), None);
+        assert_eq!(labels(&controller), ["0,n", "0,n", "0,n"]);
+        assert_eq!(controller.associations()[0].position, place);
+
+        controller.remove_leg(0);
+        assert_eq!(labels(&controller).len(), 2);
+        controller.remove_leg(0);
+        assert!(controller.message().contains("au moins deux"));
+        controller.undo();
+        assert_eq!(labels(&controller).len(), 3);
+    }
+
+    #[test]
+    fn legs_towards_one_entity_are_spread_apart() {
+        let mut controller = linked();
+        for _ in 0..2 {
+            controller.add_leg(0);
+            controller.pick(0, false);
+        }
+
+        let bends: Vec<_> = controller.associations()[0]
+            .legs
+            .iter()
+            .map(|l| (l.entity, l.bend))
+            .collect();
+        assert_eq!(bends, [(0, 2.0), (1, 0.0), (0, 0.0), (0, -2.0)]);
+    }
+
+    #[test]
+    fn an_identifying_association_takes_no_leg_and_selecting_elsewhere_gives_up() {
+        let mut controller = linked();
+        controller.set_cardinality(0, 1);
+        controller.set_identifying(0, true);
+        controller.add_leg(0);
+        assert_eq!(controller.adding_leg(), None);
+        assert!(controller.message().contains("identification relative"));
+
+        controller.set_identifying(0, false);
+        controller.add_leg(0);
+        controller.select(-1);
+        assert_eq!(controller.adding_leg(), None);
+        assert!(!controller.pick(0, false));
     }
 }
