@@ -1,0 +1,152 @@
+import { Theme } from "theme.slint";
+import { EntityView } from "model.slint";
+
+// Positions are in model units, scaled by `zoom` on screen.
+component EntityCard inherits Rectangle {
+    in property <EntityView> entity;
+    in property <float> zoom;
+    in property <bool> selected;
+    callback picked;
+    callback moved-by(float, float);
+
+    x: entity.x * zoom * 1px;
+    y: entity.y * zoom * 1px;
+    width: 200px * zoom;
+    height: (44px + entity.attributes.length * 24px) * zoom;
+    background: Theme.surface;
+    border-radius: Theme.radius * zoom;
+    border-width: selected ? 2px : 1px;
+    border-color: selected ? Theme.accent : Theme.border;
+    drop-shadow-blur: 10px * zoom;
+    drop-shadow-offset-y: 2px * zoom;
+    drop-shadow-color: #1c223018;
+
+    Text {
+        x: 12px * root.zoom;
+        y: 10px * root.zoom;
+        text: root.entity.name;
+        font-size: 14px * root.zoom;
+        font-weight: 700;
+        color: Theme.text;
+    }
+    Rectangle { y: 36px * root.zoom; height: 1px; background: Theme.border; }
+
+    for attribute[index] in root.entity.attributes: Rectangle {
+        y: (40px + index * 24px) * root.zoom;
+        height: 24px * root.zoom;
+
+        Text {
+            x: 12px * root.zoom;
+            text: attribute.name;
+            font-size: Theme.font * root.zoom;
+            font-weight: attribute.identifier ? 700 : 400;
+            color: attribute.identifier ? Theme.accent : Theme.text;
+        }
+        Text {
+            x: parent.width - self.preferred-width - 12px * root.zoom;
+            text: attribute.type-name;
+            font-size: Theme.font-small * root.zoom;
+            color: Theme.muted;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: self.pressed ? grabbing : grab;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) { root.picked(); }
+        }
+        moved => {
+            root.moved-by((self.mouse-x - self.pressed-x) / 1px / root.zoom,
+                          (self.mouse-y - self.pressed-y) / 1px / root.zoom);
+        }
+    }
+}
+
+export component Canvas inherits Rectangle {
+    in-out property <[EntityView]> entities;
+    in-out property <int> selected: 0;
+    in-out property <float> zoom: 1;
+    property <float> pinch-start;
+    // Size of the drawing area, in model units.
+    property <float> extent-x: 2400;
+    property <float> extent-y: 1600;
+
+    background: Theme.canvas;
+    clip: true;
+
+    // Zoom while keeping the given point of the content still.
+    function zoom-at(target: float, x: length, y: length) {
+        let next = clamp(target, 0.25, 4);
+        let factor = next / self.zoom;
+        view.content-x -= x * (factor - 1);
+        view.content-y -= y * (factor - 1);
+        self.zoom = next;
+    }
+
+    view := Flickable {
+        // Dragging belongs to the cards. Wheel and trackpad pan.
+        mouse-drag-pan-enabled: false;
+        content-width: root.extent-x * root.zoom * 1px;
+        content-height: root.extent-y * root.zoom * 1px;
+
+        ScaleRotateGestureHandler {
+            width: view.content-width;
+            height: view.content-height;
+            started => { root.pinch-start = root.zoom; }
+            updated => {
+                root.zoom-at(root.pinch-start * self.scale, self.center.x, self.center.y);
+            }
+
+            TouchArea {
+                clicked => { root.selected = -1; }
+                scroll-event(event) => {
+                    // Control is Cmd on macOS.
+                    if (!event.modifiers.control || event.delta-y == 0px) {
+                        return reject;
+                    }
+                    root.zoom-at(root.zoom * (event.delta-y > 0px ? 1.05 : 1 / 1.05), self.mouse-x, self.mouse-y);
+                    return accept;
+                }
+            }
+
+            for column in 60: Rectangle {
+                x: column * 40px * root.zoom;
+                width: 1px;
+                height: view.content-height;
+                background: Theme.grid;
+            }
+            for row in 40: Rectangle {
+                y: row * 40px * root.zoom;
+                height: 1px;
+                width: view.content-width;
+                background: Theme.grid;
+            }
+
+            for entity[index] in root.entities: EntityCard {
+                entity: entity;
+                zoom: root.zoom;
+                selected: root.selected == index;
+                picked => { root.selected = index; }
+                moved-by(dx, dy) => {
+                    root.entities[index].x += dx;
+                    root.entities[index].y += dy;
+                }
+            }
+        }
+    }
+
+    // Zoom indicator, which resets the zoom when clicked.
+    Rectangle {
+        x: parent.width - self.width - 12px;
+        y: parent.height - self.height - 12px;
+        width: 60px;
+        height: 28px;
+        border-radius: Theme.radius;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        Text { text: round(root.zoom * 100) + " %"; font-size: Theme.font; color: Theme.muted; }
+        TouchArea { clicked => { root.zoom-at(1, root.width / 2 - view.content-x, root.height / 2 - view.content-y); } }
+    }
+}

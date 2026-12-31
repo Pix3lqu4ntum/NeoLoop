@@ -1,0 +1,49 @@
+import { CheckBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { EntityView } from "model.slint";
+
+component Caption inherits Text {
+    font-size: Theme.font-small;
+    font-weight: 700;
+    color: Theme.muted;
+}
+
+export component Properties inherits Rectangle {
+    in property <EntityView> entity;
+    in property <bool> has-selection;
+
+    width: 300px;
+    background: Theme.surface;
+
+    Rectangle { x: 0; width: 1px; background: Theme.border; }
+
+    if !root.has-selection: Text {
+        width: parent.width - 32px;
+        text: "Sélectionnez un objet pour voir ses propriétés.";
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        font-size: Theme.font;
+        color: Theme.muted;
+    }
+
+    // Read-only until the model is connected.
+    if root.has-selection: ScrollView {
+        VerticalLayout {
+            padding: 16px;
+            spacing: Theme.gap;
+            alignment: start;
+
+            Caption { text: "ENTITÉ"; }
+            LineEdit { text: root.entity.name; read-only: true; }
+
+            Rectangle { height: Theme.gap; }
+            Caption { text: "ATTRIBUTS"; }
+            for attribute in root.entity.attributes: HorizontalLayout {
+                spacing: Theme.gap;
+                LineEdit { text: attribute.name; read-only: true; horizontal-stretch: 1; }
+                Text { width: 76px; text: attribute.type-name; vertical-alignment: center; font-size: Theme.font-small; color: Theme.muted; }
+                CheckBox { text: "Id"; checked: attribute.identifier; enabled: false; }
+            }
+        }
+    }
+}
