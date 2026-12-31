@@ -1,63 +1,190 @@
-import { Button, CheckBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { AttributeView, EntityView } from "model.slint";
 
-component AttributeRow inherits HorizontalLayout {
+// The widgets below copy the model again on every change, and when `stamp`
+// moves: editing breaks a plain binding.
+component Field inherits LineEdit {
+    in property <string> current;
+    in property <int> revision;
+    callback commit;
+
+    text: current;
+    min-width: 0;
+    changed current => { self.text = self.current; }
+    changed revision => { self.text = self.current; }
+    accepted => { self.commit(); }
+    changed has-focus => { if (!self.has-focus) { self.commit(); } }
+}
+
+component Option inherits CheckBox {
+    in property <bool> current;
+    in property <int> revision;
+
+    checked: current;
+    changed current => { self.checked = self.current; }
+    changed revision => { self.checked = self.current; }
+}
+
+component Choice inherits ComboBox {
+    in property <int> current;
+    in property <int> revision;
+
+    current-index: current;
+    min-width: 0;
+    changed current => { self.current-index = self.current; }
+    changed revision => { self.current-index = self.current; }
+}
+
+component Label inherits Text {
+    vertical-alignment: center;
+    font-size: Theme.font-small;
+    color: Theme.muted;
+}
+
+component SmallButton inherits Button {
+    width: 32px;
+}
+
+component AttributeRow inherits VerticalLayout {
     in property <AttributeView> attribute;
     in property <int> stamp;
+    in property <[string]> type-names;
+    in property <[string]> integer-sizes;
+    in property <bool> first;
+    in property <bool> last;
     callback draft-name(string);
-    callback commit-name;
+    callback draft-parameter(int, string);
+    callback commit;
     callback add-next;
     callback delete;
+    callback move(int);
     callback set-identifier(bool);
+    callback set-nullable(bool);
+    callback set-unique(bool);
+    callback set-type(int);
+    callback set-integer-size(int);
 
-    spacing: 6px;
+    spacing: 4px;
 
-    field := LineEdit {
-        property <string> current: root.attribute.name;
-        property <int> revision: root.stamp;
-        text: root.attribute.name;
-        horizontal-stretch: 1;
-        min-width: 0;
-        changed current => { self.text = self.current; }
-        changed revision => { self.text = self.current; }
-        edited(name) => { root.draft-name(name); }
-        accepted => {
-            root.commit-name();
-            root.add-next();
-        }
-        changed has-focus => { if (!self.has-focus) { root.commit-name(); } }
-        init => {
-            if (root.attribute.fresh) {
-                self.focus();
-                self.select-all();
+    HorizontalLayout {
+        spacing: 4px;
+        Field {
+            current: root.attribute.name;
+            revision: root.stamp;
+            horizontal-stretch: 1;
+            edited(name) => { root.draft-name(name); }
+            commit => { root.commit(); }
+            accepted => { root.add-next(); }
+            init => {
+                if (root.attribute.fresh) {
+                    self.focus();
+                    self.select-all();
+                }
             }
         }
+        SmallButton {
+            text: "↑";
+            enabled: !root.first;
+            accessible-label: "Monter l'attribut";
+            clicked => { root.move(-1); }
+        }
+        SmallButton {
+            text: "↓";
+            enabled: !root.last;
+            accessible-label: "Descendre l'attribut";
+            clicked => { root.move(1); }
+        }
+        SmallButton {
+            text: "×";
+            accessible-label: "Supprimer l'attribut";
+            clicked => { root.delete(); }
+        }
     }
-    Text {
-        width: 76px;
-        text: root.attribute.type-name;
-        overflow: elide;
-        vertical-alignment: center;
-        font-size: Theme.font-small;
-        color: Theme.muted;
+
+    HorizontalLayout {
+        spacing: 6px;
+        if root.attribute.type-index >= 0: Choice {
+            width: 140px;
+            model: root.type-names;
+            current: root.attribute.type-index;
+            revision: root.stamp;
+            accessible-label: "Type";
+            selected => { root.set-type(self.current-index); }
+        }
+        // Preserved, but not editable.
+        if root.attribute.type-index < 0: Label {
+            text: root.attribute.type-name;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if root.attribute.parameters == 1: Label { text: "Longueur"; }
+        if root.attribute.parameters == 1: Field {
+            width: 72px;
+            current: root.attribute.length;
+            revision: root.stamp;
+            input-type: number;
+            accessible-label: "Longueur";
+            edited(text) => { root.draft-parameter(0, text); }
+            commit => { root.commit(); }
+        }
+        if root.attribute.parameters == 2: Choice {
+            width: 100px;
+            model: root.integer-sizes;
+            current: root.attribute.size-index;
+            revision: root.stamp;
+            accessible-label: "Taille";
+            selected => { root.set-integer-size(self.current-index); }
+        }
+        if root.attribute.parameters == 3: Label { text: "Préc."; }
+        if root.attribute.parameters == 3: Field {
+            width: 48px;
+            current: root.attribute.precision;
+            revision: root.stamp;
+            input-type: number;
+            accessible-label: "Précision";
+            edited(text) => { root.draft-parameter(1, text); }
+            commit => { root.commit(); }
+        }
+        if root.attribute.parameters == 3: Label { text: "Éch."; }
+        if root.attribute.parameters == 3: Field {
+            width: 48px;
+            current: root.attribute.scale;
+            revision: root.stamp;
+            input-type: number;
+            accessible-label: "Échelle";
+            edited(text) => { root.draft-parameter(2, text); }
+            commit => { root.commit(); }
+        }
+        // Takes the space left.
+        Rectangle { }
     }
-    CheckBox {
-        property <bool> current: root.attribute.identifier;
-        property <int> revision: root.stamp;
-        text: "Id";
-        min-width: 44px;
-        checked: root.attribute.identifier;
-        changed current => { self.checked = self.current; }
-        changed revision => { self.checked = self.current; }
-        toggled => { root.set-identifier(self.checked); }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Option {
+            text: "Identifiant";
+            current: root.attribute.identifier;
+            revision: root.stamp;
+            toggled => { root.set-identifier(self.checked); }
+        }
+        Option {
+            text: "NULL autorisé";
+            enabled: !root.attribute.identifier;
+            current: root.attribute.nullable;
+            revision: root.stamp;
+            toggled => { root.set-nullable(self.checked); }
+        }
+        Option {
+            text: "Unique";
+            current: root.attribute.unique;
+            revision: root.stamp;
+            toggled => { root.set-unique(self.checked); }
+        }
     }
-    Button {
-        text: "×";
-        width: 32px;
-        accessible-label: "Supprimer l'attribut";
-        clicked => { root.delete(); }
-    }
+
+    Rectangle { height: 1px; background: Theme.border; }
 }
 
 component Caption inherits Text {
@@ -78,6 +205,14 @@ export component Properties inherits Rectangle {
     callback delete-attribute(int);
     callback set-identifier(int, bool);
     callback draft-attribute-name(int, string);
+    in property <[string]> type-names;
+    in property <[string]> integer-sizes;
+    callback set-nullable(int, bool);
+    callback set-unique(int, bool);
+    callback set-type(int, int);
+    callback set-integer-size(int, int);
+    callback draft-parameter(int, int, string);
+    callback move-attribute(int, int);
 
     width: 360px;
     background: Theme.surface;
@@ -120,8 +255,18 @@ export component Properties inherits Rectangle {
             for attribute[index] in root.attributes: AttributeRow {
                 attribute: attribute;
                 stamp: root.stamp;
+                type-names: root.type-names;
+                integer-sizes: root.integer-sizes;
+                first: index == 0;
+                last: index == root.attributes.length - 1;
                 draft-name(name) => { root.draft-attribute-name(index, name); }
-                commit-name => { root.commit-name(); }
+                draft-parameter(parameter, text) => { root.draft-parameter(index, parameter, text); }
+                commit => { root.commit-name(); }
+                move(offset) => { root.move-attribute(index, offset); }
+                set-nullable(value) => { root.set-nullable(index, value); }
+                set-unique(value) => { root.set-unique(index, value); }
+                set-type(choice) => { root.set-type(index, choice); }
+                set-integer-size(choice) => { root.set-integer-size(index, choice); }
                 add-next => {
                     if (index == root.attributes.length - 1) { root.add-attribute(); }
                 }

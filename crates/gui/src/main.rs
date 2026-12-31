@@ -2,18 +2,42 @@ mod controller;
 
 use std::{cell::RefCell, rc::Rc};
 
-use controller::{AttributeData, Controller, EntityData};
-use slint::{Model, ModelRc, VecModel};
+use controller::{
+    AttributeData, Controller, EntityData, INTEGER_SIZES, Parameter, Parameters, TYPE_NAMES,
+};
+use neoloop_core::IntegerWidth;
+use slint::{Model, ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
 
 fn attribute_view(attribute: &AttributeData) -> AttributeView {
-    AttributeView {
+    let mut view = AttributeView {
         name: attribute.name.as_str().into(),
         type_name: attribute.type_name.as_str().into(),
+        type_index: attribute.type_index.map_or(-1, |index| index as i32),
         identifier: attribute.identifier,
+        nullable: attribute.nullable,
+        unique: attribute.unique,
         fresh: attribute.fresh,
+        ..Default::default()
+    };
+    match &attribute.parameters {
+        Parameters::None => {}
+        Parameters::Length(length) => {
+            view.parameters = 1;
+            view.length = length.as_str().into();
+        }
+        Parameters::Size(index) => {
+            view.parameters = 2;
+            view.size_index = *index as i32;
+        }
+        Parameters::Decimal { precision, scale } => {
+            view.parameters = 3;
+            view.precision = precision.to_string().into();
+            view.scale = scale.to_string().into();
+        }
     }
+    view
 }
 
 fn entity_view(entity: &EntityData) -> EntityView {
@@ -74,11 +98,22 @@ impl View {
     }
 }
 
+fn string_model<const N: usize>(values: [String; N]) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(values.map(SharedString::from).to_vec()))
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     let window = MainWindow::new()?;
     let state = Rc::new(RefCell::new((Controller::default(), View::default())));
     window.set_entities(ModelRc::from(state.borrow().1.rows.clone()));
     window.set_attributes(ModelRc::from(state.borrow().1.attributes.clone()));
+    window.set_type_names(string_model(TYPE_NAMES.map(String::from)));
+    window.set_integer_sizes(string_model(INTEGER_SIZES.map(|size| match size {
+        IntegerWidth::Bits8 => "8 bits".into(),
+        IntegerWidth::Bits16 => "16 bits".into(),
+        IntegerWidth::Bits32 => "32 bits".into(),
+        IntegerWidth::Bits64 => "64 bits".into(),
+    })));
 
     // Run an action on the controller, then show the result.
     macro_rules! on {
@@ -103,6 +138,14 @@ fn main() -> Result<(), slint::PlatformError> {
     on!(on_delete_attribute, |c, index| c.delete_attribute(index));
     on!(on_set_identifier, |c, index, value| c
         .set_identifier(index, value));
+    on!(on_set_nullable, |c, index, value| c
+        .set_nullable(index, value));
+    on!(on_set_unique, |c, index, value| c.set_unique(index, value));
+    on!(on_set_type, |c, index, choice| c.set_type(index, choice));
+    on!(on_set_integer_size, |c, index, choice| c
+        .set_integer_size(index, choice));
+    on!(on_move_attribute, |c, index, offset| c
+        .move_attribute(index, offset));
     on!(on_undo, |c| c.undo());
     on!(on_redo, |c| c.redo());
 
@@ -113,6 +156,19 @@ fn main() -> Result<(), slint::PlatformError> {
     let shared = state.clone();
     window.on_draft_attribute_name(move |index, name| {
         shared.borrow_mut().0.draft_attribute_name(index, &name)
+    });
+
+    let shared = state.clone();
+    window.on_draft_parameter(move |index, parameter, text| {
+        let parameter = match parameter {
+            0 => Parameter::Length,
+            1 => Parameter::Precision,
+            _ => Parameter::Scale,
+        };
+        shared
+            .borrow_mut()
+            .0
+            .draft_parameter(index, parameter, &text)
     });
 
     window.run()

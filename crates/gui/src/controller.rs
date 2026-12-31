@@ -3,15 +3,123 @@
 
 use neoloop_core::{
     AddAttribute, AddEntity, Attribute, AttributeId, Command, CommandError, DataType, Editor,
-    EntityId, IntegerWidth, MoveEntity, Position, RemoveAttribute, RemoveEntity, RenameEntity,
-    TextProperties, UpdateAttribute,
+    EntityId, IntegerWidth, MoveAttribute, MoveEntity, Position, RemoveAttribute, RemoveEntity,
+    RenameEntity, TextProperties, UpdateAttribute,
 };
+
+/// The types that can be chosen, under the names Looping users know.
+pub const TYPE_NAMES: [&str; 15] = [
+    "Variable",
+    "Fixe",
+    "Volumineux",
+    "Réel",
+    "Monétaire",
+    "Compteur",
+    "Booléen",
+    "Entier",
+    "Décimal",
+    "Date",
+    "Heure",
+    "Date/Heure",
+    "JSON",
+    "Géométrique",
+    "Géographique",
+];
+
+pub const INTEGER_SIZES: [IntegerWidth; 4] = [
+    IntegerWidth::Bits8,
+    IntegerWidth::Bits16,
+    IntegerWidth::Bits32,
+    IntegerWidth::Bits64,
+];
+
+/// Rank of a type in [`TYPE_NAMES`]. `Tableau` and `Libre` cannot be chosen.
+fn type_index(data_type: &DataType) -> Option<usize> {
+    Some(match data_type {
+        DataType::Variable(_) => 0,
+        DataType::Fixed(_) => 1,
+        DataType::LongText => 2,
+        DataType::Real => 3,
+        DataType::Monetary => 4,
+        DataType::Counter => 5,
+        DataType::Boolean => 6,
+        DataType::Integer(_) => 7,
+        DataType::Decimal { .. } => 8,
+        DataType::Date => 9,
+        DataType::Time => 10,
+        DataType::DateTime => 11,
+        DataType::JSON => 12,
+        DataType::Geometry => 13,
+        DataType::Geography => 14,
+        DataType::Array(_) | DataType::Free(_) => return None,
+    })
+}
+
+/// The type chosen at `index`, with default parameters. Changing between
+/// `Variable` and `Fixe` keeps the length and the collation.
+fn chosen_type(index: usize, current: &DataType) -> Option<DataType> {
+    let text = || match current {
+        DataType::Variable(text) | DataType::Fixed(text) => text.clone(),
+        _ => TextProperties {
+            length: Some(50),
+            collation: None,
+        },
+    };
+    Some(match index {
+        0 => DataType::Variable(text()),
+        1 => DataType::Fixed(text()),
+        2 => DataType::LongText,
+        3 => DataType::Real,
+        4 => DataType::Monetary,
+        5 => DataType::Counter,
+        6 => DataType::Boolean,
+        7 => DataType::Integer(IntegerWidth::Bits32),
+        8 => DataType::Decimal {
+            precision: 15,
+            scale: 2,
+        },
+        9 => DataType::Date,
+        10 => DataType::Time,
+        11 => DataType::DateTime,
+        12 => DataType::JSON,
+        13 => DataType::Geometry,
+        14 => DataType::Geography,
+        _ => return None,
+    })
+}
+
+/// A type parameter typed in a field.
+#[derive(Clone, Copy)]
+pub enum Parameter {
+    Length,
+    Precision,
+    Scale,
+}
+
+/// The parameters a type has, as the panel shows them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Parameters {
+    None,
+    /// Empty when the length is unbounded.
+    Length(String),
+    /// Rank in [`INTEGER_SIZES`].
+    Size(usize),
+    Decimal {
+        precision: u8,
+        scale: u8,
+    },
+}
 
 #[derive(PartialEq)]
 pub struct AttributeData {
     pub name: String,
     pub type_name: String,
+    /// Rank in [`TYPE_NAMES`], none for a type that cannot be edited.
+    pub type_index: Option<usize>,
+    pub parameters: Parameters,
     pub identifier: bool,
+    pub nullable: bool,
+    pub unique: bool,
     /// Just added: its name is to be typed.
     pub fresh: bool,
 }
@@ -23,18 +131,19 @@ pub struct EntityData {
     pub attributes: Vec<AttributeData>,
 }
 
-/// What a typed name is for.
+/// What a typed text is for.
 #[derive(Clone, Copy)]
 enum Target {
     Entity(EntityId),
     Attribute(AttributeId),
+    Parameter(AttributeId, Parameter),
 }
 
 #[derive(Default)]
 pub struct Controller {
     editor: Editor,
     selected: Option<EntityId>,
-    /// A name being typed. It keeps the entity it was typed for, since the
+    /// A text being typed. It keeps the object it was typed for, since the
     /// selection may change before it is applied.
     draft: Option<(Target, String)>,
     added: Option<AttributeId>,
@@ -172,21 +281,82 @@ impl Controller {
         self.commit_draft();
         if let Some(id) = id {
             self.execute(RemoveAttribute::new(id));
+            // The rows below now show other attributes.
+            self.stamp += 1;
+        }
+    }
+
+    /// Move an attribute one rank up (-1) or down (1).
+    pub fn move_attribute(&mut self, index: i32, offset: i32) {
+        self.commit_draft();
+        let Some(id) = self.attribute_at(index) else {
+            return;
+        };
+        // The button that would leave the list is disabled.
+        if self.attribute_at(index + offset).is_some() {
+            self.execute(MoveAttribute::new(id, (index + offset) as usize));
+            self.stamp += 1;
+        }
+    }
+
+    /// Change the attribute at `index`. Nothing is recorded if it stays as is.
+    fn change_attribute(&mut self, index: i32, change: impl FnOnce(&mut Attribute)) {
+        self.commit_draft();
+        if let Some(id) = self.attribute_at(index) {
+            self.update_attribute(id, change);
+        }
+    }
+
+    fn update_attribute(&mut self, id: AttributeId, change: impl FnOnce(&mut Attribute)) {
+        let Some(current) = self.editor.model().attributes.get(id) else {
+            return;
+        };
+        let mut attribute = current.clone();
+        change(&mut attribute);
+        if attribute != *current {
+            self.execute(UpdateAttribute::new(id, attribute));
         }
     }
 
     /// An identifier stops being nullable, and stays so if it is unchecked.
     pub fn set_identifier(&mut self, index: i32, identifier: bool) {
-        self.commit_draft();
-        let Some(id) = self.attribute_at(index) else {
-            return;
-        };
-        let mut attribute = self.editor.model().attributes[id].clone();
-        if attribute.is_identifier != identifier {
+        self.change_attribute(index, |attribute| {
             attribute.is_identifier = identifier;
             attribute.is_nullable &= !identifier;
-            self.execute(UpdateAttribute::new(id, attribute));
-        }
+        });
+    }
+
+    pub fn set_nullable(&mut self, index: i32, nullable: bool) {
+        self.change_attribute(index, |attribute| attribute.is_nullable = nullable);
+    }
+
+    pub fn set_unique(&mut self, index: i32, unique: bool) {
+        self.change_attribute(index, |attribute| attribute.is_unique = unique);
+    }
+
+    /// Choose a type by its rank in [`TYPE_NAMES`].
+    pub fn set_type(&mut self, index: i32, choice: i32) {
+        self.change_attribute(index, |attribute| {
+            // Choosing the same type again keeps its parameters.
+            if let Ok(choice) = usize::try_from(choice)
+                && type_index(&attribute.data_type) != Some(choice)
+                && let Some(data_type) = chosen_type(choice, &attribute.data_type)
+            {
+                attribute.data_type = data_type;
+            }
+        });
+    }
+
+    /// Choose an integer size by its rank in [`INTEGER_SIZES`].
+    pub fn set_integer_size(&mut self, index: i32, choice: i32) {
+        let size = usize::try_from(choice)
+            .ok()
+            .and_then(|choice| INTEGER_SIZES.get(choice));
+        self.change_attribute(index, |attribute| {
+            if let (DataType::Integer(width), Some(size)) = (&mut attribute.data_type, size) {
+                *width = size.clone();
+            }
+        });
     }
 
     pub fn create_entity(&mut self, x: f32, y: f32) {
@@ -224,27 +394,34 @@ impl Controller {
             .map(|id| (Target::Attribute(id), name.to_owned()));
     }
 
-    /// Apply the name being typed, if any.
+    pub fn draft_parameter(&mut self, index: i32, parameter: Parameter, text: &str) {
+        self.draft = self
+            .attribute_at(index)
+            .map(|id| (Target::Parameter(id, parameter), text.to_owned()));
+    }
+
+    /// Apply the text being typed, if any.
     pub fn commit_draft(&mut self) {
-        let Some((target, name)) = self.draft.take() else {
+        let Some((target, text)) = self.draft.take() else {
             return;
         };
-        let name = name.trim();
-        let model = self.editor.model();
+        let name = text.trim();
         match target {
             Target::Entity(id) => {
+                let model = self.editor.model();
                 if model.entities.get(id).is_some_and(|e| e.name != name) {
                     self.execute(RenameEntity::new(id, name));
                 }
             }
-            Target::Attribute(id) => {
-                let Some(mut attribute) = model.attributes.get(id).cloned() else {
-                    return;
-                };
-                if attribute.conceptual_name != name {
-                    attribute.conceptual_name = name.to_owned();
-                    self.execute(UpdateAttribute::new(id, attribute));
-                }
+            Target::Attribute(id) => self.update_attribute(id, |attribute| {
+                attribute.conceptual_name = name.to_owned();
+            }),
+            Target::Parameter(id, parameter) => {
+                self.update_attribute(id, |attribute| {
+                    set_parameter(&mut attribute.data_type, parameter, name);
+                });
+                // Show the value as the model holds it, "050" as "50".
+                self.stamp += 1;
             }
         }
     }
@@ -282,11 +459,47 @@ impl Controller {
     }
 }
 
+/// Text that is not a number becomes 0, which the model refuses.
+fn set_parameter(data_type: &mut DataType, parameter: Parameter, text: &str) {
+    let small = || text.parse().unwrap_or(0);
+    match (data_type, parameter) {
+        (DataType::Variable(properties) | DataType::Fixed(properties), Parameter::Length) => {
+            properties.length = Some(text.parse().unwrap_or(0));
+        }
+        (DataType::Decimal { precision, .. }, Parameter::Precision) => *precision = small(),
+        (DataType::Decimal { scale, .. }, Parameter::Scale) => *scale = small(),
+        // The type changed since the text was typed.
+        _ => {}
+    }
+}
+
+fn parameters(data_type: &DataType) -> Parameters {
+    match data_type {
+        DataType::Variable(text) | DataType::Fixed(text) => Parameters::Length(
+            text.length
+                .map(|length| length.to_string())
+                .unwrap_or_default(),
+        ),
+        DataType::Integer(width) => Parameters::Size(
+            INTEGER_SIZES
+                .iter()
+                .position(|size| size == width)
+                .expect("every size is listed"),
+        ),
+        &DataType::Decimal { precision, scale } => Parameters::Decimal { precision, scale },
+        _ => Parameters::None,
+    }
+}
+
 fn attribute_data(attribute: &Attribute) -> AttributeData {
     AttributeData {
         name: attribute.conceptual_name.clone(),
         type_name: type_name(&attribute.data_type),
+        type_index: type_index(&attribute.data_type),
+        parameters: parameters(&attribute.data_type),
         identifier: attribute.is_identifier,
+        nullable: attribute.is_nullable,
+        unique: attribute.is_unique,
         fresh: false,
     }
 }
@@ -296,6 +509,10 @@ fn explain(error: &CommandError) -> &'static str {
         CommandError::EmptyName => "Le nom ne peut pas être vide.",
         CommandError::DuplicateName => "Ce nom est déjà utilisé dans le modèle.",
         CommandError::NullableIdentifier => "Un identifiant ne peut pas être NULL.",
+        CommandError::InvalidLength => "La longueur doit être comprise entre 1 et 65535.",
+        CommandError::InvalidDecimal => {
+            "Précision : 1 à 65. Échelle : 2 à 14, sans dépasser la précision."
+        }
         _ => "Cette action n'est pas possible.",
     }
 }
@@ -479,5 +696,111 @@ mod tests {
 
         controller.undo();
         assert_eq!(names(&controller), ["attribut_1", "email"]);
+    }
+
+    fn with_two_attributes() -> Controller {
+        let mut controller = Controller::default();
+        controller.create_entity(0.0, 0.0);
+        controller.add_attribute();
+        controller.add_attribute();
+        controller
+    }
+
+    fn attribute(controller: &Controller, index: usize) -> AttributeData {
+        controller.entities().remove(0).attributes.remove(index)
+    }
+
+    fn choice(name: &str) -> i32 {
+        TYPE_NAMES.iter().position(|&n| n == name).unwrap() as i32
+    }
+
+    #[test]
+    fn every_listed_type_can_be_chosen() {
+        let mut controller = with_two_attributes();
+        for (index, name) in TYPE_NAMES.iter().enumerate().rev() {
+            controller.set_type(1, index as i32);
+            let chosen = attribute(&controller, 1);
+            assert_eq!(chosen.type_index, Some(index));
+            assert!(chosen.type_name.starts_with(name));
+        }
+    }
+
+    #[test]
+    fn choosing_a_type_is_one_command_and_keeps_a_length() {
+        let mut controller = with_two_attributes();
+        controller.draft_parameter(1, Parameter::Length, "80");
+        controller.set_type(1, choice("Fixe"));
+        assert_eq!(attribute(&controller, 1).type_name, "Fixe(80)");
+
+        controller.set_type(1, choice("Fixe"));
+        controller.undo();
+        assert_eq!(attribute(&controller, 1).type_name, "Variable(80)");
+        controller.undo();
+        assert_eq!(attribute(&controller, 1).type_name, "Variable(50)");
+    }
+
+    #[test]
+    fn parameters_are_applied_or_refused_with_a_reason() {
+        let mut controller = with_two_attributes();
+        for text in ["0", "70000", "", "abc"] {
+            let stamp = controller.stamp();
+            controller.draft_parameter(1, Parameter::Length, text);
+            controller.commit_draft();
+            assert_eq!(attribute(&controller, 1).type_name, "Variable(50)");
+            assert!(controller.message().contains("longueur"));
+            assert_ne!(controller.stamp(), stamp);
+        }
+
+        controller.set_type(1, choice("Décimal"));
+        controller.draft_parameter(1, Parameter::Precision, "10");
+        controller.commit_draft();
+        controller.draft_parameter(1, Parameter::Scale, "4");
+        controller.commit_draft();
+        assert_eq!(attribute(&controller, 1).type_name, "Décimal(10,4)");
+        controller.draft_parameter(1, Parameter::Precision, "3");
+        controller.commit_draft();
+        assert_eq!(attribute(&controller, 1).type_name, "Décimal(10,4)");
+        assert!(controller.message().contains("Précision"));
+
+        controller.set_type(1, choice("Entier"));
+        controller.set_integer_size(1, 3);
+        assert_eq!(attribute(&controller, 1).type_name, "Entier 64");
+    }
+
+    #[test]
+    fn a_typed_parameter_goes_to_its_attribute_after_a_selection_change() {
+        let mut controller = with_two_attributes();
+        controller.draft_parameter(1, Parameter::Length, "12");
+
+        controller.select(-1);
+
+        assert_eq!(attribute(&controller, 1).type_name, "Variable(12)");
+    }
+
+    #[test]
+    fn options_can_be_changed_and_an_identifier_stays_not_null() {
+        let mut controller = with_two_attributes();
+        controller.set_unique(1, true);
+        controller.set_nullable(1, false);
+        let second = attribute(&controller, 1);
+        assert!(second.unique && !second.nullable);
+
+        controller.set_nullable(0, true);
+        assert!(!attribute(&controller, 0).nullable);
+        assert!(controller.message().contains("NULL"));
+    }
+
+    #[test]
+    fn attributes_move_up_and_down_and_undo_restores_the_order() {
+        let mut controller = with_two_attributes();
+        let stamp = controller.stamp();
+        controller.move_attribute(1, -1);
+        assert_eq!(names(&controller), ["attribut_2", "attribut_1"]);
+        assert_ne!(controller.stamp(), stamp);
+
+        controller.move_attribute(0, -1);
+        controller.move_attribute(1, 1);
+        controller.undo();
+        assert_eq!(names(&controller), ["attribut_1", "attribut_2"]);
     }
 }

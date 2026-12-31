@@ -28,6 +28,15 @@ export component MainWindow inherits Window {
     callback add-attribute;
     callback delete-attribute(int);
     callback set-identifier(int, bool);
+    in property <[string]> type-names;
+    in property <[string]> integer-sizes;
+    callback set-nullable(int, bool);
+    callback set-unique(int, bool);
+    callback set-type(int, int);
+    callback set-integer-size(int, int);
+    // Index, parameter (0 length, 1 precision, 2 scale), typed text.
+    callback draft-parameter(int, int, string);
+    callback move-attribute(int, int);
     callback draft-attribute-name(int, string);
     callback delete-selected;
     callback undo;
@@ -91,6 +100,14 @@ export component MainWindow inherits Window {
                 add-attribute => { root.add-attribute(); }
                 delete-attribute(index) => { root.delete-attribute(index); }
                 set-identifier(index, value) => { root.set-identifier(index, value); }
+                type-names: root.type-names;
+                integer-sizes: root.integer-sizes;
+                set-nullable(index, value) => { root.set-nullable(index, value); }
+                set-unique(index, value) => { root.set-unique(index, value); }
+                set-type(index, choice) => { root.set-type(index, choice); }
+                set-integer-size(index, choice) => { root.set-integer-size(index, choice); }
+                draft-parameter(index, parameter, text) => { root.draft-parameter(index, parameter, text); }
+                move-attribute(index, offset) => { root.move-attribute(index, offset); }
                 draft-attribute-name(index, name) => { root.draft-attribute-name(index, name); }
             }
         }

@@ -4,7 +4,7 @@
 use slotmap::{Key, SlotMap};
 
 use crate::{
-    Association, AssociationId, Attribute, AttributeId, Entity, EntityId, Model, Position,
+    Association, AssociationId, Attribute, AttributeId, DataType, Entity, EntityId, Model, Position,
 };
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -15,6 +15,14 @@ pub enum CommandError {
     DuplicateName,
     #[error("an identifier cannot be nullable")]
     NullableIdentifier,
+    #[error("a length must be between 1 and 65535")]
+    InvalidLength,
+    #[error(
+        "the precision must be between 1 and 65, and the scale between 2 and 14 without exceeding it"
+    )]
+    InvalidDecimal,
+    #[error("there is no such position")]
+    InvalidPosition,
     #[error("the entity does not exist")]
     UnknownEntity,
     #[error("the attribute does not exist")]
@@ -51,6 +59,25 @@ fn check_entity_name(
     Ok(())
 }
 
+/// Ranges of the type parameters. A length may be left unbounded.
+fn check_data_type(data_type: &DataType) -> Result<(), CommandError> {
+    match data_type {
+        DataType::Variable(text) | DataType::Fixed(text) => match text.length {
+            Some(length) if !(1..=65535).contains(&length) => Err(CommandError::InvalidLength),
+            _ => Ok(()),
+        },
+        &DataType::Decimal { precision, scale } => {
+            if (1..=65).contains(&precision) && (2..=14).contains(&scale) && scale <= precision {
+                Ok(())
+            } else {
+                Err(CommandError::InvalidDecimal)
+            }
+        }
+        DataType::Array(item) => check_data_type(item),
+        _ => Ok(()),
+    }
+}
+
 /// Attribute names are unique in the whole model, as in a Merise data
 /// dictionary.
 fn check_attribute(
@@ -71,6 +98,11 @@ fn check_attribute(
     }
     if attribute.is_identifier && attribute.is_nullable {
         return Err(CommandError::NullableIdentifier);
+    }
+    // A type read from a file is kept as it is until it is changed.
+    let previous = except.and_then(|id| model.attributes.get(id));
+    if previous.is_none_or(|previous| previous.data_type != attribute.data_type) {
+        check_data_type(&attribute.data_type)?;
     }
     Ok(())
 }
@@ -468,6 +500,52 @@ impl Command for UpdateAttribute {
     }
 }
 
+/// Move an attribute to another rank among those of its entity or association.
+pub struct MoveAttribute {
+    id: AttributeId,
+    /// The rank to set: the new one before `apply`, the old one after.
+    rank: usize,
+}
+
+impl MoveAttribute {
+    pub fn new(id: AttributeId, rank: usize) -> Self {
+        Self { id, rank }
+    }
+}
+
+/// The list of the entity or association that owns the attribute.
+fn owning_list(model: &mut Model, id: AttributeId) -> Option<&mut Vec<AttributeId>> {
+    let entities = model.entities.values_mut().map(|e| &mut e.attributes);
+    let associations = model.associations.values_mut().map(|a| &mut a.attributes);
+    entities.chain(associations).find(|list| list.contains(&id))
+}
+
+/// Move `id` to `rank` and return the rank it had.
+fn move_in(list: &mut Vec<AttributeId>, id: AttributeId, rank: usize) -> Option<usize> {
+    let old = list.iter().position(|&listed| listed == id)?;
+    if rank >= list.len() {
+        return None;
+    }
+    list.remove(old);
+    list.insert(rank, id);
+    Some(old)
+}
+
+impl Command for MoveAttribute {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        let list = owning_list(model, self.id).ok_or(CommandError::UnknownAttribute)?;
+        self.rank = move_in(list, self.id, self.rank).ok_or(CommandError::InvalidPosition)?;
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        let list = owning_list(model, self.id).expect("the attribute is listed");
+        self.rank = move_in(list, self.id, self.rank).expect("the rank existed");
+    }
+}
+
 /// Add an association between existing entities. It must not list attributes
 /// yet: they are added with [`AddAssociationAttribute`].
 pub struct AddAssociation(Creation<AssociationId, Association>);
@@ -648,7 +726,7 @@ impl Command for MoveAssociation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Cardinality, DataType, Leg};
+    use crate::{Cardinality, Leg, TextProperties};
 
     fn attribute(name: &str) -> Attribute {
         Attribute {
@@ -964,5 +1042,101 @@ mod tests {
             Err(CommandError::NullableIdentifier)
         );
         assert!(editor.model().attributes.is_empty());
+    }
+
+    #[test]
+    fn type_parameters_must_be_in_range() {
+        let mut editor = Editor::default();
+        let entity = editor.execute(AddEntity::new("Client")).unwrap();
+        let id = editor
+            .execute(AddAttribute::new(entity, attribute("x")))
+            .unwrap();
+        let typed = |data_type| Attribute {
+            data_type,
+            ..attribute("x")
+        };
+        let text = |length| {
+            DataType::Variable(TextProperties {
+                length,
+                collation: None,
+            })
+        };
+        let decimal = |precision, scale| DataType::Decimal { precision, scale };
+
+        for valid in [
+            text(None),
+            text(Some(1)),
+            text(Some(65535)),
+            decimal(2, 2),
+            decimal(65, 14),
+        ] {
+            editor
+                .execute(UpdateAttribute::new(id, typed(valid)))
+                .unwrap();
+        }
+        for (invalid, error) in [
+            (text(Some(0)), CommandError::InvalidLength),
+            (text(Some(65536)), CommandError::InvalidLength),
+            (decimal(0, 2), CommandError::InvalidDecimal),
+            (decimal(66, 2), CommandError::InvalidDecimal),
+            (decimal(15, 1), CommandError::InvalidDecimal),
+            (decimal(20, 15), CommandError::InvalidDecimal),
+            (decimal(3, 4), CommandError::InvalidDecimal),
+        ] {
+            assert_eq!(
+                editor.execute(UpdateAttribute::new(id, typed(invalid))),
+                Err(error)
+            );
+        }
+        assert_eq!(editor.model().attributes[id].data_type, decimal(65, 14));
+        let mut other = typed(text(Some(0)));
+        other.conceptual_name = "y".into();
+        assert_eq!(
+            editor.execute(AddAttribute::new(entity, other)),
+            Err(CommandError::InvalidLength)
+        );
+    }
+
+    #[test]
+    fn an_out_of_range_type_from_a_file_survives_other_changes() {
+        let mut model = Model::new();
+        let entity = model.add_entity("Client");
+        let mut loaded = attribute("x");
+        loaded.data_type = DataType::Decimal {
+            precision: 10,
+            scale: 0,
+        };
+        let id = model.add_attribute(entity, loaded.clone()).unwrap();
+        let mut editor = Editor::new(model);
+        loaded.conceptual_name = "y".into();
+
+        editor.execute(UpdateAttribute::new(id, loaded)).unwrap();
+    }
+
+    #[test]
+    fn moving_an_attribute_is_reversible_and_stays_in_its_list() {
+        let (model, order, association) = linked_model();
+        let [first, second, third] = model.entities[order].attributes[..] else {
+            panic!("three attributes");
+        };
+        let quantity = model.associations[association].attributes[0];
+
+        let editor = assert_reversible(MoveAttribute::new(third, 0));
+        assert_eq!(
+            editor.model().entities[order].attributes,
+            [third, first, second]
+        );
+
+        let mut editor = Editor::new(model);
+        assert_eq!(
+            editor.execute(MoveAttribute::new(third, 3)),
+            Err(CommandError::InvalidPosition)
+        );
+        assert_eq!(
+            editor.execute(MoveAttribute::new(quantity, 1)),
+            Err(CommandError::InvalidPosition)
+        );
+        assert_eq!(editor.model(), &linked_model().0);
+        assert!(!editor.can_undo());
     }
 }

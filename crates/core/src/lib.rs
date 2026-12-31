@@ -9,8 +9,8 @@ mod position;
 pub use association::{Association, Cardinality, Identification, Leg};
 pub use command::{
     AddAssociation, AddAssociationAttribute, AddAttribute, AddEntity, Command, CommandError,
-    Editor, MoveAssociation, MoveEntity, RemoveAssociation, RemoveAttribute, RemoveEntity,
-    RenameEntity, UpdateAttribute,
+    Editor, MoveAssociation, MoveAttribute, MoveEntity, RemoveAssociation, RemoveAttribute,
+    RemoveEntity, RenameEntity, UpdateAttribute,
 };
 pub use entity::{Attribute, DataType, Entity, IntegerWidth, TextProperties};
 pub use id::{AssociationId, AttributeId, EntityId};
