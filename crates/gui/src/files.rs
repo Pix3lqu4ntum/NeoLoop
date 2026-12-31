@@ -4,12 +4,12 @@
 use std::{
     cell::RefCell,
     ffi::OsStr,
-    io,
+    fs, io,
     path::{Path, PathBuf},
     rc::Rc,
 };
 
-use neoloop_core::{Model, PersistenceError};
+use neoloop_core::{FileState, Model, PersistenceError, file_state, replace_file};
 use slint::{CloseRequestResponse, ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{Documents, MainWindow, View, controller::Controller};
@@ -93,12 +93,16 @@ enum Question {
     Unsaved(Action),
     /// Overwrite a file that the save dialog did not ask about?
     Replace(PathBuf, Option<Action>),
+    /// Overwrite what another program did to the file of the model?
+    Overwrite(PathBuf, FileState, Option<Action>),
     Failure,
 }
 
 #[derive(Default)]
 struct Document {
     path: Option<PathBuf>,
+    /// What the file held when it was last read or written here.
+    content: String,
     question: Option<Question>,
     /// A file dialog is open.
     picking: bool,
@@ -155,6 +159,20 @@ impl Files {
                 ),
                 &["Remplacer", "Annuler"],
             ),
+            Some(Question::Overwrite(path, state, _)) => {
+                let (what, question) = match state {
+                    FileState::Deleted => ("supprimé ou déplacé", "Le recréer ?"),
+                    _ => ("modifié", "L'écraser ?"),
+                };
+                (
+                    format!(
+                        "Le fichier « {} » a été {what} par un autre programme depuis son \
+                         ouverture ou son dernier enregistrement. {question}",
+                        document_name(Some(path))
+                    ),
+                    &["Écraser", "Enregistrer sous", "Annuler"],
+                )
+            }
             // The text is already there.
             Some(Question::Failure) => (window.get_prompt_text().into(), &["OK"]),
         };
@@ -232,10 +250,16 @@ impl Files {
 
     /// The current model stays if the file cannot be read.
     fn load(&self, path: PathBuf) {
-        match Model::load(&path) {
-            Ok(model) => {
+        let loaded = fs::read_to_string(&path)
+            .map_err(PersistenceError::from)
+            .and_then(|content| Ok((Model::from_json(&content)?, content)));
+        match loaded {
+            Ok((model, content)) => {
                 self.replace(model);
-                self.document.borrow_mut().path = Some(path);
+                let mut document = self.document.borrow_mut();
+                document.path = Some(path);
+                document.content = content;
+                drop(document);
                 self.show();
             }
             Err(error) => self.fail(format!(
@@ -250,9 +274,34 @@ impl Files {
     fn save(self: &Rc<Self>, then: Option<Action>) {
         let path = self.document.borrow().path.clone();
         match path {
-            Some(path) => self.write(path, then),
+            Some(path) => {
+                let state = file_state(&path, self.document.borrow().content.as_bytes());
+                match state {
+                    Ok(FileState::Unchanged) => self.write(path, then),
+                    Ok(state) => self.ask(Question::Overwrite(path, state, then)),
+                    Err(error) => self.fail_to_save(&path, &error.into()),
+                }
+            }
             None => self.save_as(then),
         }
+    }
+
+    /// Whether `path` is the file of the model, changed by something else. The
+    /// file dialog cannot know that replacing it loses those changes.
+    fn changed_outside(&self, path: &Path) -> bool {
+        let document = self.document.borrow();
+        let current = document.path.as_deref().is_some_and(|current| {
+            current == path
+                || matches!(
+                    (fs::canonicalize(current), fs::canonicalize(path)),
+                    (Ok(left), Ok(right)) if left == right
+                )
+        });
+        current
+            && matches!(
+                file_state(path, document.content.as_bytes()),
+                Ok(FileState::Changed)
+            )
     }
 
     fn save_as(self: &Rc<Self>, then: Option<Action>) {
@@ -273,7 +322,9 @@ impl Files {
                     return files.show();
                 };
                 let path = with_extension(&picked);
-                if path != picked && path.exists() {
+                if files.changed_outside(&path) {
+                    files.ask(Question::Overwrite(path, FileState::Changed, then));
+                } else if path != picked && path.exists() {
                     files.ask(Question::Replace(path, then));
                 } else {
                     files.write(path, then);
@@ -285,27 +336,37 @@ impl Files {
     fn write(self: &Rc<Self>, path: PathBuf, then: Option<Action>) {
         let saved = self.update(|c| {
             c.commit_draft();
-            let saved = c.model().save(&path);
+            let saved = c.model().to_json().and_then(|content| {
+                replace_file(&path, content.as_bytes())?;
+                Ok(content)
+            });
             if saved.is_ok() {
                 c.mark_saved();
             }
             saved
         });
         match saved {
-            Some(Ok(())) => {
-                self.document.borrow_mut().path = Some(path);
+            Some(Ok(content)) => {
+                let mut document = self.document.borrow_mut();
+                document.path = Some(path);
+                document.content = content;
+                drop(document);
                 self.show();
                 if let Some(action) = then {
                     self.perform(action);
                 }
             }
-            Some(Err(error)) => self.fail(format!(
-                "Impossible d'enregistrer « {} » : {}.",
-                document_name(Some(&path)),
-                explain(&error)
-            )),
+            Some(Err(error)) => self.fail_to_save(&path, &error),
             None => {}
         }
+    }
+
+    fn fail_to_save(&self, path: &Path, error: &PersistenceError) {
+        self.fail(format!(
+            "Impossible d'enregistrer « {} » : {}.",
+            document_name(Some(path)),
+            explain(error)
+        ));
     }
 
     fn save_requested(self: &Rc<Self>) {
@@ -359,6 +420,8 @@ impl Files {
             (Question::Unsaved(action), 0) => self.save(Some(action)),
             (Question::Unsaved(action), 1) => self.perform(action),
             (Question::Replace(path, then), 0) => self.write(path, then),
+            (Question::Overwrite(path, _, then), 0) => self.write(path, then),
+            (Question::Overwrite(_, _, then), 1) => self.save_as(then),
             _ => {}
         }
     }

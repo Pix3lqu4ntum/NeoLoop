@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use neoloop_core::replace_file;
+use neoloop_core::{FileState, file_state, replace_file};
 
 pub const MODEL_EXTENSION: &str = ".neoloop.json";
 pub const SQL_EXTENSION: &str = ".sql";
@@ -79,7 +79,7 @@ impl Files {
                     target.display()
                 ));
             };
-            if fs::read(target).map_err(cannot)? != *known {
+            if file_state(target, known).map_err(cannot)? != FileState::Unchanged {
                 return Err(format!(
                     "`{}` was changed by another program since the server last saw it: \
                      open it again or choose another path",
