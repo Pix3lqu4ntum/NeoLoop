@@ -20,7 +20,8 @@ export component MainWindow inherits Window {
     callback create-entity(float, float);
     callback move-entity(int, float, float);
     callback select(int);
-    callback rename-selected(string);
+    callback draft-name(string);
+    callback commit-name;
     callback delete-selected;
     callback undo;
     callback redo;
@@ -75,10 +76,9 @@ export component MainWindow inherits Window {
             if ribbon.show-properties: Properties {
                 has-selection: canvas.selected >= 0;
                 entity: root.entities[max(0, canvas.selected)];
-                rename(name) => {
-                    root.rename-selected(name);
-                    shortcuts.focus();
-                }
+                selected: canvas.selected;
+                draft-name(name) => { root.draft-name(name); }
+                commit-name => { root.commit-name(); }
             }
         }
 

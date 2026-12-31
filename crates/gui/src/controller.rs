@@ -6,12 +6,14 @@ use neoloop_core::{
     RemoveEntity, RenameEntity,
 };
 
+#[derive(PartialEq)]
 pub struct AttributeData {
     pub name: String,
     pub type_name: String,
     pub identifier: bool,
 }
 
+#[derive(PartialEq)]
 pub struct EntityData {
     pub name: String,
     pub position: Position,
@@ -22,6 +24,9 @@ pub struct EntityData {
 pub struct Controller {
     editor: Editor,
     selected: Option<EntityId>,
+    /// A name being typed. It keeps the entity it was typed for, since the
+    /// selection may change before it is applied.
+    draft: Option<(EntityId, String)>,
 }
 
 /// Screen coordinates are floats, the model keeps integers.
@@ -68,10 +73,12 @@ impl Controller {
     }
 
     pub fn select(&mut self, index: i32) {
+        self.commit_draft();
         self.selected = self.id_at(index);
     }
 
     pub fn create_entity(&mut self, x: f32, y: f32) {
+        self.commit_draft();
         let model = self.editor.model();
         let name = (1..)
             .map(|number| format!("Entité {number}"))
@@ -84,6 +91,7 @@ impl Controller {
     }
 
     pub fn move_entity(&mut self, index: i32, x: f32, y: f32) {
+        self.commit_draft();
         let Some(id) = self.id_at(index) else { return };
         let target = position(x, y);
         // A click without a move must not fill the history.
@@ -94,9 +102,16 @@ impl Controller {
         }
     }
 
-    pub fn rename_selected(&mut self, name: &str) {
+    pub fn draft_name(&mut self, name: &str) {
+        self.draft = self.selected.map(|id| (id, name.to_owned()));
+    }
+
+    /// Rename the entity whose name was being typed, if any.
+    pub fn commit_draft(&mut self) {
+        let Some((id, name)) = self.draft.take() else {
+            return;
+        };
         let name = name.trim();
-        let Some(id) = self.selected else { return };
         let entity = self.editor.model().entities.get(id);
         if !name.is_empty() && entity.is_some_and(|e| e.name != name) {
             self.editor
@@ -106,6 +121,7 @@ impl Controller {
     }
 
     pub fn delete_selected(&mut self) {
+        self.commit_draft();
         if let Some(id) = self.selected.take() {
             // The selection may be an entity that an undo removed.
             let _ = self.editor.execute(RemoveEntity::new(id));
@@ -121,10 +137,12 @@ impl Controller {
     }
 
     pub fn undo(&mut self) {
+        self.commit_draft();
         self.editor.undo();
     }
 
     pub fn redo(&mut self) {
+        self.commit_draft();
         self.editor.redo();
     }
 }
@@ -204,7 +222,8 @@ mod tests {
     fn rename_and_delete_act_on_the_selection_and_can_be_undone() {
         let mut controller = Controller::default();
         controller.create_entity(0.0, 0.0);
-        controller.rename_selected("  Client ");
+        controller.draft_name("  Client ");
+        controller.commit_draft();
         assert_eq!(controller.entities()[0].name, "Client");
 
         controller.delete_selected();
@@ -220,9 +239,24 @@ mod tests {
         let mut controller = Controller::default();
         controller.select(3);
         controller.move_entity(-1, 1.0, 1.0);
-        controller.rename_selected("X");
+        controller.draft_name("X");
+        controller.commit_draft();
         controller.delete_selected();
 
         assert!(!controller.can_undo());
+    }
+
+    #[test]
+    fn a_typed_name_goes_to_its_entity_when_another_is_selected() {
+        let mut controller = Controller::default();
+        controller.create_entity(0.0, 0.0);
+        controller.create_entity(100.0, 0.0);
+        controller.select(0);
+        controller.draft_name("Client");
+
+        controller.select(1);
+
+        assert_eq!(controller.entities()[0].name, "Client");
+        assert_eq!(controller.entities()[1].name, "Entité 2");
     }
 }
