@@ -63,6 +63,9 @@ fn warning(warning: Warning) -> &'static str {
         Warning::MaxOneLeg => {
             "a 0,1 or 1,1 leg among three or more: the association should be decomposed"
         }
+        Warning::RedundantCif => {
+            "a CIF is redundant: a 0,1 or 1,1 leg already determines its target"
+        }
         Warning::MisplacedAttributes => {
             "with a 0,1 or 1,1 leg, the attributes belong to that entity"
         }
@@ -105,6 +108,8 @@ pub fn model(model: &Model) -> Value {
                         "entity": name(leg.entity_id),
                         "cardinality": cardinality(leg.cardinality),
                         "role": leg.role,
+                        // The other legs determine this one (CIF).
+                        "cif_target": leg.cif_target,
                     })
                 })
                 .collect();

@@ -79,6 +79,7 @@ mod tests {
             legs: vec![],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         });
 

@@ -367,7 +367,7 @@ fn a_failed_save_says_why_and_does_not_quit() {
 fn a_file_that_cannot_be_read_leaves_the_model() {
     let directory = Directory::new("unreadable");
     let path = directory.file("broken.neoloop.json");
-    fs::write(&path, r#"{"version": 2}"#).unwrap();
+    fs::write(&path, r#"{"version": 3}"#).unwrap();
     let app = App::new();
     app.create();
 
@@ -377,7 +377,7 @@ fn a_file_that_cannot_be_read_leaves_the_model() {
 
     assert_eq!(app.entities(), 1);
     assert!(app.window.get_modified());
-    assert!(app.window.get_prompt_text().contains("version 2"));
+    assert!(app.window.get_prompt_text().contains("version 3"));
     assert_eq!(app.window.get_document_title(), "Sans titre");
 }
 

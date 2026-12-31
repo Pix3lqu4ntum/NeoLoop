@@ -164,16 +164,19 @@ mod tests {
                     cardinality: Cardinality::OneMany,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 },
                 Leg {
                     entity_id: right,
                     cardinality: Cardinality::ZeroMany,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 },
             ],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         }
     }
@@ -317,9 +320,11 @@ mod tests {
                     cardinality,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 }],
                 comment: String::new(),
                 position: Default::default(),
+                cif_positions: Vec::new(),
                 identification: None,
             });
             // Confirm the variant round-trips through the model unchanged.

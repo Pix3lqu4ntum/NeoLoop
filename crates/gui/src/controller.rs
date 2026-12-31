@@ -662,6 +662,9 @@ fn warning(warning: &Warning) -> &'static str {
         Warning::MaxOneLeg => {
             "Patte à cardinalité maximale 1 : cette association doit être décomposée en associations plus petites."
         }
+        Warning::RedundantCif => {
+            "CIF redondante : une patte à cardinalité maximale 1 détermine déjà sa cible."
+        }
         Warning::MisplacedAttributes => {
             "Avec une patte 0,1 ou 1,1, ces attributs appartiennent à son entité."
         }
@@ -689,6 +692,9 @@ fn explain(error: &CommandError) -> &'static str {
             "L'identification relative ne s'applique qu'à une association à deux pattes."
         }
         CommandError::IdentifyingAssociation => "Retirez d'abord l'identification relative.",
+        CommandError::CifOnBinary => {
+            "Sur une association binaire, la cardinalité 1 exprime déjà la dépendance."
+        }
         _ => "Cette action n'est pas possible.",
     }
 }

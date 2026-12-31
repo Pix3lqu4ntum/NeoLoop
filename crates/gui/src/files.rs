@@ -550,6 +550,9 @@ fn explain(error: &PersistenceError) -> String {
             "le modèle fait référence à un objet qui n'existe pas".into()
         }
         PersistenceError::SharedAttribute => "un attribut appartient à plusieurs objets".into(),
+        PersistenceError::BinaryCif => {
+            "une CIF porte sur une association de moins de trois pattes".into()
+        }
     }
 }
 
