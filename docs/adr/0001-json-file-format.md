@@ -31,7 +31,8 @@ A file is a pretty-printed object:
 ### Consequences
 
 - `version` is checked before the model is read. Unknown versions are rejected.
-- References between objects are checked on save and on load.
+- References between objects are checked on save and on load, including that
+  each attribute has a single owner.
 - The three collections are `slotmap` dumps: IDs are slot indexes with a
   generation number, and removed objects leave an empty slot. The layout is
   therefore tied to `slotmap`, and replacing it requires a new format version.

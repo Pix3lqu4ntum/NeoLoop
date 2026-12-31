@@ -1,6 +1,6 @@
 //! Versioned JSON file format, described in `docs/adr/0001-json-file-format.md`.
 
-use std::{fs, io, path::Path};
+use std::{collections::HashSet, fs, io, path::Path};
 
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +19,8 @@ pub enum PersistenceError {
     UnsupportedVersion(u64),
     #[error("{0} refers to an object that does not exist")]
     DanglingReference(&'static str),
+    #[error("an attribute is listed more than once")]
+    SharedAttribute,
 }
 
 /// Read on its own first, so that a newer file is reported as such rather
@@ -107,6 +109,14 @@ impl Model {
                 return dangling("a weak entity");
             }
         }
+
+        // Removing an owner removes its attributes, so each has only one.
+        let mut listed = HashSet::new();
+        let entities = self.entities.values().flat_map(|e| &e.attributes);
+        let associations = self.associations.values().flat_map(|a| &a.attributes);
+        if !entities.chain(associations).all(|id| listed.insert(*id)) {
+            return Err(PersistenceError::SharedAttribute);
+        }
         Ok(())
     }
 }
@@ -187,6 +197,22 @@ mod tests {
         assert!(matches!(
             Model::from_json(&json),
             Err(PersistenceError::DanglingReference(_))
+        ));
+    }
+
+    #[test]
+    fn an_attribute_with_two_owners_is_rejected() {
+        let mut model = Model::new();
+        let entity = model.add_entity("Owner");
+        let other = model.add_entity("Other");
+        let id = model
+            .add_attribute(entity, attribute(DataType::Counter))
+            .expect("entity exists");
+        model.entities[other].attributes.push(id);
+
+        assert!(matches!(
+            model.to_json(),
+            Err(PersistenceError::SharedAttribute)
         ));
     }
 
@@ -273,7 +299,9 @@ mod tests {
             comment: "comment".into(),
             identification: Some(Identification { weak_entity: line }),
         };
-        let removed = model.add_association(association());
+        let mut without_attributes = association();
+        without_attributes.attributes.clear();
+        let removed = model.add_association(without_attributes);
         model.add_association(association());
         model.remove_association(removed);
         model
