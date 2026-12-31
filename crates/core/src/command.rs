@@ -3,7 +3,9 @@
 
 use slotmap::{Key, SlotMap};
 
-use crate::{Association, AssociationId, Attribute, AttributeId, Entity, EntityId, Model};
+use crate::{
+    Association, AssociationId, Attribute, AttributeId, Entity, EntityId, Model, Position,
+};
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CommandError {
@@ -141,6 +143,12 @@ pub struct AddEntity(Creation<EntityId, Entity>);
 impl AddEntity {
     pub fn new(name: impl Into<String>) -> Self {
         Self(Creation::Pending(Entity::new(name)))
+    }
+
+    pub fn at(name: impl Into<String>, position: Position) -> Self {
+        let mut entity = Entity::new(name);
+        entity.position = position;
+        Self(Creation::Pending(entity))
     }
 }
 
@@ -511,6 +519,67 @@ impl Command for RemoveAssociation {
     }
 }
 
+pub struct MoveEntity {
+    id: EntityId,
+    /// The position to set: the new one before `apply`, the old one after.
+    position: Position,
+}
+
+impl MoveEntity {
+    pub fn new(id: EntityId, position: Position) -> Self {
+        Self { id, position }
+    }
+}
+
+impl Command for MoveEntity {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        let object = model
+            .entities
+            .get_mut(self.id)
+            .ok_or(CommandError::UnknownEntity)?;
+        std::mem::swap(&mut object.position, &mut self.position);
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        std::mem::swap(&mut model.entities[self.id].position, &mut self.position);
+    }
+}
+
+pub struct MoveAssociation {
+    id: AssociationId,
+    /// The position to set: the new one before `apply`, the old one after.
+    position: Position,
+}
+
+impl MoveAssociation {
+    pub fn new(id: AssociationId, position: Position) -> Self {
+        Self { id, position }
+    }
+}
+
+impl Command for MoveAssociation {
+    type Output = ();
+
+    fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
+        let object = model
+            .associations
+            .get_mut(self.id)
+            .ok_or(CommandError::UnknownAssociation)?;
+        std::mem::swap(&mut object.position, &mut self.position);
+        Ok(())
+    }
+
+    fn revert(&mut self, model: &mut Model) {
+        std::mem::swap(
+            &mut model.associations[self.id].position,
+            &mut self.position,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,6 +684,7 @@ mod tests {
             attributes: vec![quantity],
             legs: vec![leg(order), leg(product)],
             comment: String::new(),
+            position: Default::default(),
             identification: None,
         });
         (model, order, association)
@@ -694,6 +764,7 @@ mod tests {
                 })
                 .collect(),
             comment: String::new(),
+            position: Default::default(),
             identification: None,
         }
     }
@@ -756,5 +827,33 @@ mod tests {
             Err(CommandError::AttributesOnNewAssociation)
         );
         assert_eq!(editor.model(), &linked_model().0);
+    }
+
+    #[test]
+    fn moving_objects_is_reversible() {
+        let (model, order, association) = linked_model();
+        let target = Position { x: 120, y: -40 };
+        let mut editor = Editor::new(model);
+
+        editor.execute(MoveEntity::new(order, target)).unwrap();
+        editor
+            .execute(MoveAssociation::new(association, target))
+            .unwrap();
+        assert_eq!(editor.model().entities[order].position, target);
+
+        while editor.undo() {}
+        assert_eq!(editor.model(), &linked_model().0);
+        while editor.redo() {}
+        assert_eq!(editor.model().associations[association].position, target);
+    }
+
+    #[test]
+    fn a_new_entity_can_be_placed() {
+        let mut editor = Editor::default();
+        let position = Position { x: 8, y: 16 };
+
+        let id = editor.execute(AddEntity::at("Client", position)).unwrap();
+
+        assert_eq!(editor.model().entities[id].position, position);
     }
 }

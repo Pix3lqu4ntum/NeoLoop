@@ -36,3 +36,5 @@ A file is a pretty-printed object:
 - The three collections are `slotmap` dumps: IDs are slot indexes with a
   generation number, and removed objects leave an empty slot. The layout is
   therefore tied to `slotmap`, and replacing it requires a new format version.
+- A field added with a default value, such as the position of objects, does not
+  change the version: files without it still load.

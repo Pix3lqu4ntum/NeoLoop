@@ -38,6 +38,7 @@ fn link(model: &mut Model, name: &str, sides: [(EntityId, Cardinality); 2]) {
             })
             .collect(),
         comment: String::new(),
+        position: Default::default(),
         identification: None,
     });
 }

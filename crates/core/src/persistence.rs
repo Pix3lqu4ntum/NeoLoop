@@ -144,6 +144,7 @@ mod tests {
                 forced_pk_side: None,
             }],
             comment: String::new(),
+            position: Default::default(),
             identification: None,
         });
         model
@@ -297,6 +298,7 @@ mod tests {
                 leg(line, Cardinality::OneMany),
             ],
             comment: "comment".into(),
+            position: Default::default(),
             identification: Some(Identification { weak_entity: line }),
         };
         let mut without_attributes = association();
@@ -335,5 +337,23 @@ mod tests {
         changed.rename_entity(id, "Other");
 
         assert_ne!(changed, rich_model());
+    }
+
+    #[test]
+    fn positions_are_saved_and_files_without_them_still_load() {
+        let mut model = Model::new();
+        let id = model.add_entity("Client");
+        model.entities[id].position = crate::Position { x: 40, y: 80 };
+        let json = model.to_json().expect("valid model");
+        assert_eq!(Model::from_json(&json).expect("loadable"), model);
+
+        let mut old: serde_json::Value = serde_json::from_str(&json).expect("json");
+        for slot in old["model"]["entities"].as_array_mut().expect("slots") {
+            if let Some(entity) = slot["value"].as_object_mut() {
+                entity.remove("position");
+            }
+        }
+        let loaded = Model::from_json(&old.to_string()).expect("loadable");
+        assert_eq!(loaded.entities[id].position, Default::default());
     }
 }
