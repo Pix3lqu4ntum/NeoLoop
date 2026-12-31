@@ -10,6 +10,7 @@ name = "neoloop"
 path = "src/main.rs"
 
 [dependencies]
+layout = { version = "0.1.0", path = "../layout" }
 neoloop-core = { version = "0.1.0", path = "../core" }
 rfd = "0.18.0"
 slint = { version = "1.19.1", features = ["raw-window-handle-06"] }

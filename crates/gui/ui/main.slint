@@ -48,6 +48,12 @@ export component MainWindow inherits Window {
     callback move-attribute(int, int);
     callback draft-attribute-name(int, string);
     callback delete-selected;
+    callback auto-layout;
+    // Room taken by the diagram, in model units.
+    in property <float> extent-x <=> canvas.extent-x;
+    in property <float> extent-y <=> canvas.extent-y;
+    public function show-origin() { canvas.show-origin(); }
+    in-out property <float> glides <=> canvas.glides;
     callback undo;
     callback redo;
 
@@ -135,6 +141,8 @@ export component MainWindow inherits Window {
             undo => { root.undo(); }
             redo => { root.redo(); }
             delete-selected => { root.delete-selected(); }
+            can-arrange: root.view == 0 && root.entities.length > 0;
+            arrange => { root.auto-layout(); }
             new-document => { root.new-document(); }
             open-document => { root.open-document(); }
             save-document => { root.save-document(); }

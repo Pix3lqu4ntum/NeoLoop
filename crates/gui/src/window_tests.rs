@@ -316,3 +316,23 @@ fn cards_widen_with_the_texts_as_the_window_draws_them() {
         "{association}"
     );
 }
+
+#[test]
+fn organising_the_diagram_is_one_step_that_can_be_undone() {
+    let app = linked();
+    let positions = || (app.position(0), app.position(1), association_position(&app));
+    let before = positions();
+
+    // The "Disposition" tab, then its "Organiser" button.
+    app.drag((277.0, 15.0), (0.0, 0.0));
+    app.drag((338.0, 57.0), (0.0, 0.0));
+    let after = positions();
+    assert_ne!(after, before);
+    let (first, second, _) = after;
+    assert!((first.0 - second.0).abs() >= 280 || (first.1 - second.1).abs() >= 120);
+
+    // Organising what is organised records nothing.
+    app.drag((338.0, 57.0), (0.0, 0.0));
+    app.window.invoke_undo();
+    assert_eq!(positions(), before);
+}

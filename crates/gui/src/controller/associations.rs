@@ -64,7 +64,7 @@ impl Controller {
         self.association_ids().get(index).copied()
     }
 
-    fn association_width(&self, association: &Association) -> f32 {
+    pub(super) fn association_width(&self, association: &Association) -> f32 {
         let model = self.editor.model();
         let attributes = association
             .attributes

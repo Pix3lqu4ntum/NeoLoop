@@ -3,6 +3,7 @@
 
 use std::{cell::RefCell, rc::Rc};
 
+use neoloop_core::Position;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
@@ -33,6 +34,8 @@ fn association_view(association: &AssociationData) -> AssociationView {
         x: association.position.x as f32,
         y: association.position.y as f32,
         width: association.width,
+        from_x: association.position.x as f32,
+        from_y: association.position.y as f32,
         attributes: ModelRc::new(VecModel::from(attributes)),
         legs: ModelRc::new(VecModel::from(legs)),
         warnings: crate::warnings_model(&association.warnings),
@@ -50,6 +53,21 @@ pub struct View {
 }
 
 impl View {
+    /// Where the boxes shown are, and their widths.
+    pub fn cards(&self) -> impl Iterator<Item = (Position, f32)> {
+        self.shown.iter().map(|a| (a.position, a.width))
+    }
+
+    /// Start the next glide of each box from the given place.
+    pub fn glide_from(&self, places: &[Position]) {
+        for (index, from) in places.iter().enumerate() {
+            if let Some(mut row) = self.rows.row_data(index) {
+                (row.from_x, row.from_y) = (from.x as f32, from.y as f32);
+                self.rows.set_row_data(index, row);
+            }
+        }
+    }
+
     pub fn refresh(&mut self, window: &MainWindow, controller: &Controller) {
         let associations = controller.associations();
         while self.rows.row_count() > associations.len() {

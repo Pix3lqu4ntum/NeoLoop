@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `gui`: "Organiser", in the "Disposition" tab, lays the whole diagram out without overlapping cards, as one step that can be undone. Cards glide to their new place.
+- `gui`: the drawing area grows with the diagram.
+- `layout`: force-directed layout of a model, independent of the GUI.
+
 ## v0.1.0 - From a blank canvas to a SQL script
 
 - Downloads for macOS (universal), Windows (installer) and Linux (`.deb` and archive), built by the release workflow. The binary is now named `neoloop`.
