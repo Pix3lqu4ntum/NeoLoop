@@ -35,13 +35,13 @@ pub struct Attribute {
     pub comment: String,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TextProperties {
     pub length: Option<u32>,
     pub collation: Option<String>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum IntegerWidth {
     Bits8,
     Bits16,
@@ -49,7 +49,7 @@ pub enum IntegerWidth {
     Bits64,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DataType {
     // Looping Equivalent : variable
     Variable(TextProperties),
