@@ -344,3 +344,33 @@ fn the_shortcuts_work_while_a_name_is_being_typed() {
     assert!(saved.contains(r#""conceptual_name": "id""#), "{saved}");
     assert!(!app.window.get_modified());
 }
+
+#[test]
+fn new_and_open_start_from_the_selection_tool_with_nothing_selected() {
+    let directory = Directory::new("reset");
+    let path = directory.file("model.neoloop.json");
+    neoloop_core::Model::new().save(&path).unwrap();
+    let app = App::new();
+
+    for open in [false, true] {
+        app.create();
+        app.window.invoke_select(0);
+        app.window
+            .window()
+            .dispatch_event(WindowEvent::KeyPressed { text: "e".into() });
+        assert_eq!(app.window.get_tool(), 1);
+
+        if open {
+            app.will_pick(Some(path.clone()));
+            app.window.invoke_open_document();
+        } else {
+            app.window.invoke_new_document();
+        }
+        // Do not save.
+        app.window.invoke_answer_prompt(1);
+
+        assert_eq!(app.entities(), 0);
+        assert_eq!(app.window.get_tool(), 0);
+        assert_eq!(app.window.get_selected(), -1);
+    }
+}

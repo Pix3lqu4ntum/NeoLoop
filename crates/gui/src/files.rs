@@ -108,6 +108,14 @@ impl Files {
         Some(result)
     }
 
+    /// Show another model, with nothing left of the previous one.
+    fn replace(&self, model: Model) {
+        if let Some(window) = self.window.upgrade() {
+            window.invoke_reset_ui();
+        }
+        self.update(|c| c.open(model));
+    }
+
     /// Show the file name and the open question, if any.
     fn show(&self) {
         let Some(window) = self.window.upgrade() else {
@@ -179,7 +187,7 @@ impl Files {
         };
         match action {
             Action::New => {
-                self.update(|c| c.open(Model::new()));
+                self.replace(Model::new());
                 self.document.borrow_mut().path = None;
                 self.show();
             }
@@ -210,7 +218,7 @@ impl Files {
     fn load(&self, path: PathBuf) {
         match Model::load(&path) {
             Ok(model) => {
-                self.update(|c| c.open(model));
+                self.replace(model);
                 self.document.borrow_mut().path = Some(path);
                 self.show();
             }

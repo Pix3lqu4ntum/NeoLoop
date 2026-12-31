@@ -60,6 +60,12 @@ export component MainWindow inherits Window {
     callback answer-prompt(int);
     changed blocked => { shortcuts.focus(); }
 
+    out property <int> tool: palette.tool;
+    // Another model is shown: nothing of the previous one is kept on screen.
+    public function reset-ui() {
+        palette.tool = 0;
+    }
+
     forward-focus: shortcuts;
 
     shortcuts := FocusScope {
