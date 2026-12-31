@@ -6,6 +6,7 @@ component EntityCard inherits Rectangle {
     in property <EntityView> entity;
     in property <float> zoom;
     in property <bool> selected;
+    in property <bool> show-type;
     callback picked;
     callback moved-by(float, float);
 
@@ -42,7 +43,7 @@ component EntityCard inherits Rectangle {
             font-weight: attribute.identifier ? 700 : 400;
             color: attribute.identifier ? Theme.accent : Theme.text;
         }
-        Text {
+        if root.show-type: Text {
             x: parent.width - self.preferred-width - 12px * root.zoom;
             text: attribute.type-name;
             font-size: Theme.font-small * root.zoom;
@@ -66,6 +67,11 @@ export component Canvas inherits Rectangle {
     in-out property <[EntityView]> entities;
     in-out property <int> selected: 0;
     in-out property <float> zoom: 1;
+    in property <bool> show-grid: true;
+    in property <bool> show-types: true;
+    in property <bool> snap;
+    // Grid step, in model units.
+    property <float> step: 40;
     property <float> pinch-start;
     // Size of the drawing area, in model units.
     property <float> extent-x: 2400;
@@ -114,13 +120,13 @@ export component Canvas inherits Rectangle {
                 }
             }
 
-            for column in 60: Rectangle {
+            for column in root.show-grid ? 60 : 0: Rectangle {
                 x: column * 40px * root.zoom;
                 width: 1px;
                 height: view.content-height;
                 background: Theme.grid;
             }
-            for row in 40: Rectangle {
+            for row in root.show-grid ? 40 : 0: Rectangle {
                 y: row * 40px * root.zoom;
                 height: 1px;
                 width: view.content-width;
@@ -130,11 +136,14 @@ export component Canvas inherits Rectangle {
             for entity[index] in root.entities: EntityCard {
                 entity: entity;
                 zoom: root.zoom;
+                show-type: root.show-types;
                 selected: root.selected == index;
                 picked => { root.selected = index; }
                 moved-by(dx, dy) => {
-                    root.entities[index].x += dx;
-                    root.entities[index].y += dy;
+                    let x = entity.x + dx;
+                    let y = entity.y + dy;
+                    root.entities[index].x = root.snap ? round(x / root.step) * root.step : x;
+                    root.entities[index].y = root.snap ? round(y / root.step) * root.step : y;
                 }
             }
         }
