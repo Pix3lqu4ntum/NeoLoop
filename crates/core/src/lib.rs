@@ -10,7 +10,7 @@ pub use association::{Association, Cardinality, Identification, Leg};
 pub use command::{
     AddAssociation, AddAssociationAttribute, AddAttribute, AddEntity, Command, CommandError,
     Editor, MoveAssociation, MoveEntity, RemoveAssociation, RemoveAttribute, RemoveEntity,
-    RenameAttribute, RenameEntity,
+    RenameEntity, UpdateAttribute,
 };
 pub use entity::{Attribute, DataType, Entity, IntegerWidth, TextProperties};
 pub use id::{AssociationId, AttributeId, EntityId};

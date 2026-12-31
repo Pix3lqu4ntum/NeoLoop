@@ -3,7 +3,7 @@ import { Ribbon } from "toolbar.slint";
 import { Palette } from "palette.slint";
 import { Canvas } from "canvas.slint";
 import { Properties } from "properties.slint";
-import { EntityView } from "model.slint";
+import { AttributeView, EntityView } from "model.slint";
 
 export component MainWindow inherits Window {
     title: "NeoLoop";
@@ -22,6 +22,13 @@ export component MainWindow inherits Window {
     callback select(int);
     callback draft-name(string);
     callback commit-name;
+    in property <[AttributeView]> attributes;
+    in property <int> stamp;
+    in property <string> message;
+    callback add-attribute;
+    callback delete-attribute(int);
+    callback set-identifier(int, bool);
+    callback draft-attribute-name(int, string);
     callback delete-selected;
     callback undo;
     callback redo;
@@ -79,6 +86,12 @@ export component MainWindow inherits Window {
                 selected: canvas.selected;
                 draft-name(name) => { root.draft-name(name); }
                 commit-name => { root.commit-name(); }
+                attributes: root.attributes;
+                stamp: root.stamp;
+                add-attribute => { root.add-attribute(); }
+                delete-attribute(index) => { root.delete-attribute(index); }
+                set-identifier(index, value) => { root.set-identifier(index, value); }
+                draft-attribute-name(index, name) => { root.draft-attribute-name(index, name); }
             }
         }
 
@@ -95,7 +108,7 @@ export component MainWindow inherits Window {
                 Text { text: "MCD"; vertical-alignment: center; font-size: Theme.font; font-weight: 700; color: Theme.accent; }
                 Text { text: "MLD"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
                 Text { text: "SQL"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
-                Text { text: ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
+                Text { text: root.message != "" ? root.message : ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
             }
         }
     }

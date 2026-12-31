@@ -1,6 +1,64 @@
-import { CheckBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { Button, CheckBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { Theme } from "theme.slint";
-import { EntityView } from "model.slint";
+import { AttributeView, EntityView } from "model.slint";
+
+component AttributeRow inherits HorizontalLayout {
+    in property <AttributeView> attribute;
+    in property <int> stamp;
+    callback draft-name(string);
+    callback commit-name;
+    callback add-next;
+    callback delete;
+    callback set-identifier(bool);
+
+    spacing: 6px;
+
+    field := LineEdit {
+        property <string> current: root.attribute.name;
+        property <int> revision: root.stamp;
+        text: root.attribute.name;
+        horizontal-stretch: 1;
+        min-width: 0;
+        changed current => { self.text = self.current; }
+        changed revision => { self.text = self.current; }
+        edited(name) => { root.draft-name(name); }
+        accepted => {
+            root.commit-name();
+            root.add-next();
+        }
+        changed has-focus => { if (!self.has-focus) { root.commit-name(); } }
+        init => {
+            if (root.attribute.fresh) {
+                self.focus();
+                self.select-all();
+            }
+        }
+    }
+    Text {
+        width: 76px;
+        text: root.attribute.type-name;
+        overflow: elide;
+        vertical-alignment: center;
+        font-size: Theme.font-small;
+        color: Theme.muted;
+    }
+    CheckBox {
+        property <bool> current: root.attribute.identifier;
+        property <int> revision: root.stamp;
+        text: "Id";
+        min-width: 44px;
+        checked: root.attribute.identifier;
+        changed current => { self.checked = self.current; }
+        changed revision => { self.checked = self.current; }
+        toggled => { root.set-identifier(self.checked); }
+    }
+    Button {
+        text: "×";
+        width: 32px;
+        accessible-label: "Supprimer l'attribut";
+        clicked => { root.delete(); }
+    }
+}
 
 component Caption inherits Text {
     font-size: Theme.font-small;
@@ -14,8 +72,14 @@ export component Properties inherits Rectangle {
     in property <int> selected;
     callback draft-name(string);
     callback commit-name;
+    in property <[AttributeView]> attributes;
+    in property <int> stamp;
+    callback add-attribute;
+    callback delete-attribute(int);
+    callback set-identifier(int, bool);
+    callback draft-attribute-name(int, string);
 
-    width: 300px;
+    width: 360px;
     background: Theme.surface;
 
     Rectangle { x: 0; width: 1px; background: Theme.border; }
@@ -29,7 +93,6 @@ export component Properties inherits Rectangle {
         color: Theme.muted;
     }
 
-    // Attributes are read-only until they can be edited through commands.
     if root.has-selection: scroll := ScrollView {
         VerticalLayout {
             // Fit the panel: only vertical scrolling is wanted.
@@ -42,7 +105,7 @@ export component Properties inherits Rectangle {
             LineEdit {
                 // Set again on every change: typing breaks a plain binding.
                 property <string> current: root.entity.name;
-                property <int> owner: root.selected;
+                property <int> owner: root.stamp;
                 text: root.entity.name;
                 min-width: 0;
                 changed current => { self.text = self.current; }
@@ -54,11 +117,20 @@ export component Properties inherits Rectangle {
 
             Rectangle { height: Theme.gap; }
             Caption { text: "ATTRIBUTS"; }
-            for attribute in root.entity.attributes: HorizontalLayout {
-                spacing: Theme.gap;
-                LineEdit { text: attribute.name; read-only: true; horizontal-stretch: 1; min-width: 0; }
-                Text { width: 72px; text: attribute.type-name; overflow: elide; vertical-alignment: center; font-size: Theme.font-small; color: Theme.muted; }
-                CheckBox { text: "Id"; min-width: 44px; checked: attribute.identifier; enabled: false; }
+            for attribute[index] in root.attributes: AttributeRow {
+                attribute: attribute;
+                stamp: root.stamp;
+                draft-name(name) => { root.draft-attribute-name(index, name); }
+                commit-name => { root.commit-name(); }
+                add-next => {
+                    if (index == root.attributes.length - 1) { root.add-attribute(); }
+                }
+                delete => { root.delete-attribute(index); }
+                set-identifier(value) => { root.set-identifier(index, value); }
+            }
+            Button {
+                text: "Ajouter un attribut";
+                clicked => { root.add-attribute(); }
             }
         }
     }
