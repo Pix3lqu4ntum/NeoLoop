@@ -13,18 +13,18 @@ export component MainWindow inherits Window {
     min-height: 620px;
     background: Theme.surface;
 
-    // Demonstration content, until the model is connected (It. 8).
-    property <[EntityView]> demo: [
-        { name: "Client", x: 80, y: 100, attributes: [
-            { name: "num_client", type-name: "Compteur", identifier: true },
-            { name: "nom", type-name: "Variable(80)" },
-            { name: "email", type-name: "Variable(120)" },
-        ] },
-        { name: "Commande", x: 440, y: 260, attributes: [
-            { name: "num_commande", type-name: "Compteur", identifier: true },
-            { name: "date", type-name: "Date" },
-        ] },
-    ];
+    in property <[EntityView]> entities;
+    in-out property <int> selected <=> canvas.selected;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    callback create-entity(float, float);
+    callback move-entity(int, float, float);
+    callback select(int);
+    callback draft-name(string);
+    callback commit-name;
+    callback delete-selected;
+    callback undo;
+    callback redo;
 
     forward-focus: shortcuts;
 
@@ -32,6 +32,8 @@ export component MainWindow inherits Window {
         key-pressed(event) => {
             // Control is Cmd on macOS.
             if (event.modifiers.control) {
+                if (event.text == "z" && !event.modifiers.shift) { root.undo(); return accept; }
+                if (event.text == "Z" || event.text == "z" || event.text == "y") { root.redo(); return accept; }
                 if (event.text == "+" || event.text == "=") { canvas.zoom-to(canvas.zoom * 1.2); return accept; }
                 if (event.text == "-") { canvas.zoom-to(canvas.zoom / 1.2); return accept; }
                 if (event.text == "0") { canvas.zoom-to(1); return accept; }
@@ -40,6 +42,7 @@ export component MainWindow inherits Window {
             if (event.text == "v" || event.text == Key.Escape) { palette.tool = 0; return accept; }
             if (event.text == "e") { palette.tool = 1; return accept; }
             if (event.text == "a") { palette.tool = 2; return accept; }
+            if (event.text == Key.Delete || event.text == Key.Backspace) { root.delete-selected(); return accept; }
             return reject;
         }
 
@@ -48,12 +51,23 @@ export component MainWindow inherits Window {
             zoom-in => { canvas.zoom-to(canvas.zoom * 1.2); }
             zoom-out => { canvas.zoom-to(canvas.zoom / 1.2); }
             zoom-reset => { canvas.zoom-to(1); }
+            can-undo: root.can-undo;
+            can-redo: root.can-redo;
+            can-delete: canvas.selected >= 0;
+            undo => { root.undo(); }
+            redo => { root.redo(); }
+            delete-selected => { root.delete-selected(); }
         }
 
         HorizontalLayout {
             palette := Palette { }
             canvas := Canvas {
-                entities: root.demo;
+                entities: root.entities;
+                tool <=> palette.tool;
+                create-entity(x, y) => { root.create-entity(x, y); }
+                move-entity(index, x, y) => { root.move-entity(index, x, y); }
+                select(index) => { root.select(index); }
+                pressed => { shortcuts.focus(); }
                 show-grid: ribbon.show-grid;
                 show-types: ribbon.show-types;
                 snap: ribbon.snap;
@@ -61,7 +75,10 @@ export component MainWindow inherits Window {
             }
             if ribbon.show-properties: Properties {
                 has-selection: canvas.selected >= 0;
-                entity: canvas.entities[max(0, canvas.selected)];
+                entity: root.entities[max(0, canvas.selected)];
+                selected: canvas.selected;
+                draft-name(name) => { root.draft-name(name); }
+                commit-name => { root.commit-name(); }
             }
         }
 
@@ -78,7 +95,7 @@ export component MainWindow inherits Window {
                 Text { text: "MCD"; vertical-alignment: center; font-size: Theme.font; font-weight: 700; color: Theme.accent; }
                 Text { text: "MLD"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
                 Text { text: "SQL"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
-                Text { text: ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : "Contenu de démonstration"; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
+                Text { text: ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
             }
         }
     }

@@ -11,6 +11,9 @@ component Caption inherits Text {
 export component Properties inherits Rectangle {
     in property <EntityView> entity;
     in property <bool> has-selection;
+    in property <int> selected;
+    callback draft-name(string);
+    callback commit-name;
 
     width: 300px;
     background: Theme.surface;
@@ -26,7 +29,7 @@ export component Properties inherits Rectangle {
         color: Theme.muted;
     }
 
-    // Read-only until the model is connected.
+    // Attributes are read-only until they can be edited through commands.
     if root.has-selection: scroll := ScrollView {
         VerticalLayout {
             // Fit the panel: only vertical scrolling is wanted.
@@ -36,7 +39,18 @@ export component Properties inherits Rectangle {
             alignment: start;
 
             Caption { text: "ENTITÉ"; }
-            LineEdit { text: root.entity.name; read-only: true; min-width: 0; }
+            LineEdit {
+                // Set again on every change: typing breaks a plain binding.
+                property <string> current: root.entity.name;
+                property <int> owner: root.selected;
+                text: root.entity.name;
+                min-width: 0;
+                changed current => { self.text = self.current; }
+                changed owner => { self.text = self.current; }
+                edited(name) => { root.draft-name(name); }
+                accepted => { root.commit-name(); }
+                changed has-focus => { if (!self.has-focus) { root.commit-name(); } }
+            }
 
             Rectangle { height: Theme.gap; }
             Caption { text: "ATTRIBUTS"; }

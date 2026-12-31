@@ -7,11 +7,20 @@ component EntityCard inherits Rectangle {
     in property <float> zoom;
     in property <bool> selected;
     in property <bool> show-type;
+    in property <bool> snap;
+    in property <float> step;
     callback picked;
-    callback moved-by(float, float);
+    // Called once, at the end of a drag.
+    callback dropped(float, float);
 
-    x: entity.x * zoom * 1px;
-    y: entity.y * zoom * 1px;
+    // Offset of the drag in progress.
+    property <float> drag-x;
+    property <float> drag-y;
+    property <float> shown-x: snap && touch.pressed ? round((entity.x + drag-x) / step) * step : entity.x + drag-x;
+    property <float> shown-y: snap && touch.pressed ? round((entity.y + drag-y) / step) * step : entity.y + drag-y;
+
+    x: shown-x * zoom * 1px;
+    y: shown-y * zoom * 1px;
     width: 200px * zoom;
     height: (44px + entity.attributes.length * 24px) * zoom;
     background: Theme.surface;
@@ -54,18 +63,32 @@ component EntityCard inherits Rectangle {
     touch := TouchArea {
         mouse-cursor: self.pressed ? grabbing : grab;
         pointer-event(event) => {
+            if (event.button != PointerEventButton.left) { return; }
             if (event.kind == PointerEventKind.down) { root.picked(); }
+            if (event.kind == PointerEventKind.up && (root.drag-x != 0 || root.drag-y != 0)) {
+                let x = root.snap ? round((root.entity.x + root.drag-x) / root.step) * root.step : root.entity.x + root.drag-x;
+                let y = root.snap ? round((root.entity.y + root.drag-y) / root.step) * root.step : root.entity.y + root.drag-y;
+                root.drag-x = 0;
+                root.drag-y = 0;
+                root.dropped(x, y);
+            }
         }
         moved => {
-            root.moved-by((self.mouse-x - self.pressed-x) / 1px / root.zoom,
-                          (self.mouse-y - self.pressed-y) / 1px / root.zoom);
+            root.drag-x += (self.mouse-x - self.pressed-x) / 1px / root.zoom;
+            root.drag-y += (self.mouse-y - self.pressed-y) / 1px / root.zoom;
         }
     }
 }
 
 export component Canvas inherits Rectangle {
-    in-out property <[EntityView]> entities;
-    in-out property <int> selected: 0;
+    in property <[EntityView]> entities;
+    in-out property <int> selected: -1;
+    in-out property <int> tool;
+    callback create-entity(float, float);
+    callback move-entity(int, float, float);
+    callback select(int);
+    // Any press on the canvas, so that shortcuts get the keyboard back.
+    callback pressed;
     in-out property <float> zoom: 1;
     in property <bool> show-grid: true;
     in property <bool> show-types: true;
@@ -109,7 +132,17 @@ export component Canvas inherits Rectangle {
             }
 
             TouchArea {
-                clicked => { root.selected = -1; }
+                mouse-cursor: root.tool == 1 ? crosshair : default;
+                clicked => {
+                    root.pressed();
+                    if (root.tool == 1) {
+                        root.create-entity(self.mouse-x / 1px / root.zoom, self.mouse-y / 1px / root.zoom);
+                        root.tool = 0;
+                    } else {
+                        root.selected = -1;
+                        root.select(-1);
+                    }
+                }
                 scroll-event(event) => {
                     // Control is Cmd on macOS.
                     if (!event.modifiers.control || event.delta-y == 0px) {
@@ -138,13 +171,14 @@ export component Canvas inherits Rectangle {
                 zoom: root.zoom;
                 show-type: root.show-types;
                 selected: root.selected == index;
-                picked => { root.selected = index; }
-                moved-by(dx, dy) => {
-                    let x = entity.x + dx;
-                    let y = entity.y + dy;
-                    root.entities[index].x = root.snap ? round(x / root.step) * root.step : x;
-                    root.entities[index].y = root.snap ? round(y / root.step) * root.step : y;
+                snap: root.snap;
+                step: root.step;
+                picked => {
+                    root.pressed();
+                    root.selected = index;
+                    root.select(index);
                 }
+                dropped(x, y) => { root.move-entity(index, x, y); }
             }
         }
     }
