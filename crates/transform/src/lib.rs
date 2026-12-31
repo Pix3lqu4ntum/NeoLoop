@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 
 use neoloop_core::{AttributeId, Entity, Model};
 
-use associations::{EntityTables, junction_table};
+use associations::{EntityTables, foreign_key, identify, is_many, junction_table};
 
 pub use mld::{Column, ForeignKey, Mld, Table};
 
@@ -21,6 +21,10 @@ pub enum TransformError {
     DuplicateColumn { table: String, column: String },
     #[error("association `{0}` is not supported yet")]
     UnsupportedAssociation(String),
+    #[error("association `{0}` cannot identify its weak entity")]
+    InvalidIdentification(String),
+    #[error("both sides of association `{0}` are forced to hold the key")]
+    ConflictingForcedSide(String),
 }
 
 /// Build the logical model. Tables from entities come first, then tables from
@@ -35,9 +39,22 @@ pub fn to_mld(model: &Model) -> Result<Mld, TransformError> {
         entities.tables.push(entity_table(model, entity)?);
     }
 
-    let junctions = model
+    // Identifications change primary keys, so they come before any rule that
+    // copies one.
+    let (identifying, others): (Vec<_>, Vec<_>) = model
         .associations
         .values()
+        .partition(|a| a.identification.is_some());
+    identify(model, identifying, &mut entities)?;
+
+    let (many_to_many, to_one): (Vec<_>, Vec<_>) = others
+        .into_iter()
+        .partition(|a| a.legs.iter().all(|leg| is_many(&leg.cardinality)));
+    for association in to_one {
+        foreign_key(model, association, &mut entities)?;
+    }
+    let junctions = many_to_many
+        .into_iter()
         .map(|association| junction_table(model, association, &entities))
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -111,7 +128,9 @@ fn entity_table(model: &Model, entity: &Entity) -> Result<Table, TransformError>
 
 #[cfg(test)]
 mod tests {
-    use neoloop_core::{Association, Attribute, Cardinality, DataType, EntityId, Leg};
+    use neoloop_core::{
+        Association, Attribute, Cardinality, DataType, EntityId, Identification, Leg,
+    };
 
     use super::*;
 
@@ -276,5 +295,147 @@ mod tests {
         let mld = to_mld(&model).expect("valid model");
 
         assert_eq!(mld.tables[1].primary_key, ["ref_whole", "ref_piece"]);
+    }
+
+    /// A model with one entity per name, each identified by `id`.
+    fn entities(names: &[&str]) -> (Model, Vec<EntityId>) {
+        let mut model = Model::new();
+        for name in names {
+            entity(&mut model, name, &[("id", true)]);
+        }
+        let ids = model.entities.keys().collect();
+        (model, ids)
+    }
+
+    #[test]
+    fn one_to_many_puts_the_key_on_the_single_side() {
+        for (cardinality, nullable) in [(Cardinality::OneOne, false), (Cardinality::ZeroOne, true)]
+        {
+            let (mut model, ids) = entities(&["Client", "Order"]);
+            link(
+                &mut model,
+                "Places",
+                vec![
+                    leg(ids[0], Cardinality::ZeroMany, None),
+                    leg(ids[1], cardinality, None),
+                ],
+            );
+            let date = model.attributes.insert(attribute("date", false));
+            let association = model.associations.keys().next().expect("one");
+            model.associations[association].attributes.push(date);
+            model.attributes[date].is_nullable = false;
+
+            let mld = to_mld(&model).expect("valid model");
+
+            assert_eq!(mld.tables.len(), 2);
+            let order = &mld.tables[1];
+            assert_eq!(order.foreign_keys[0].table, "Client");
+            assert!(!order.foreign_keys[0].unique);
+            assert_eq!(order.columns[1].name, "id_Client");
+            assert_eq!(order.columns[1].nullable, nullable);
+            assert_eq!(order.columns[2].nullable, nullable);
+        }
+    }
+
+    #[test]
+    fn one_to_one_picks_the_forced_then_the_mandatory_then_the_first_side() {
+        use Cardinality::{OneOne, ZeroOne};
+        for (left, right, forced, holder) in [
+            (ZeroOne, ZeroOne, None, 0),
+            (ZeroOne, OneOne, None, 1),
+            (OneOne, ZeroOne, None, 0),
+            (ZeroOne, OneOne, Some(0), 0),
+            (ZeroOne, ZeroOne, Some(1), 1),
+        ] {
+            let (mut model, ids) = entities(&["A", "B"]);
+            let mut legs = vec![leg(ids[0], left, None), leg(ids[1], right, None)];
+            if let Some(side) = forced {
+                legs[side].forced_pk_side = Some(true);
+            }
+            link(&mut model, "Has", legs);
+
+            let mld = to_mld(&model).expect("valid model");
+
+            assert_eq!(mld.tables[holder].foreign_keys.len(), 1);
+            assert!(mld.tables[holder].foreign_keys[0].unique);
+            assert!(mld.tables[1 - holder].foreign_keys.is_empty());
+        }
+    }
+
+    #[test]
+    fn forcing_both_sides_is_rejected() {
+        let (mut model, ids) = entities(&["A", "B"]);
+        let mut legs = vec![
+            leg(ids[0], Cardinality::OneOne, None),
+            leg(ids[1], Cardinality::OneOne, None),
+        ];
+        legs.iter_mut().for_each(|l| l.forced_pk_side = Some(true));
+        link(&mut model, "Has", legs);
+
+        assert_eq!(
+            to_mld(&model),
+            Err(TransformError::ConflictingForcedSide("Has".into()))
+        );
+    }
+
+    #[test]
+    fn a_reflexive_one_to_many_references_its_own_table() {
+        let (mut model, ids) = entities(&["Employee"]);
+        link(
+            &mut model,
+            "Manages",
+            vec![
+                leg(ids[0], Cardinality::ZeroOne, None),
+                leg(ids[0], Cardinality::ZeroMany, Some("manager")),
+            ],
+        );
+
+        let mld = to_mld(&model).expect("valid model");
+
+        assert_eq!(mld.tables[0].foreign_keys[0].columns, ["id_manager"]);
+        assert_eq!(mld.tables[0].foreign_keys[0].table, "Employee");
+    }
+
+    /// Make `weak` identified by `owner`.
+    fn identify_by(model: &mut Model, weak: EntityId, owner: EntityId) {
+        model.add_association(Association {
+            name: "Identifies".into(),
+            logic_name: String::new(),
+            attributes: vec![],
+            legs: vec![
+                leg(weak, Cardinality::OneOne, None),
+                leg(owner, Cardinality::ZeroMany, None),
+            ],
+            comment: String::new(),
+            identification: Some(Identification { weak_entity: weak }),
+        });
+    }
+
+    #[test]
+    fn a_chain_of_identifications_carries_the_whole_key() {
+        let (mut model, ids) = entities(&["Building", "Floor", "Room"]);
+        // Declared against the dependency order.
+        identify_by(&mut model, ids[2], ids[1]);
+        identify_by(&mut model, ids[1], ids[0]);
+
+        let mld = to_mld(&model).expect("valid model");
+
+        let floor = &mld.tables[1];
+        assert_eq!(floor.primary_key, ["id", "id_Building"]);
+        let room = &mld.tables[2];
+        assert_eq!(room.primary_key.len(), 3);
+        assert_eq!(room.foreign_keys[0].references, floor.primary_key);
+    }
+
+    #[test]
+    fn a_cycle_of_identifications_is_rejected() {
+        let (mut model, ids) = entities(&["A", "B"]);
+        identify_by(&mut model, ids[0], ids[1]);
+        identify_by(&mut model, ids[1], ids[0]);
+
+        assert!(matches!(
+            to_mld(&model),
+            Err(TransformError::InvalidIdentification(_))
+        ));
     }
 }
