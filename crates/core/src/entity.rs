@@ -10,6 +10,19 @@ pub struct Entity {
     pub is_fictitious: bool,
 }
 
+impl Entity {
+    /// An entity with the given conceptual name and nothing else.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            logic_name: String::new(),
+            attributes: Vec::new(),
+            comment: String::new(),
+            is_fictitious: false,
+        }
+    }
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attribute {
     pub conceptual_name: String,

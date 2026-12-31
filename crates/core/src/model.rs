@@ -23,13 +23,7 @@ impl Model {
 
     /// Create a new entity with the given conceptual name and return its id.
     pub fn add_entity(&mut self, name: impl Into<String>) -> EntityId {
-        self.entities.insert(Entity {
-            name: name.into(),
-            logic_name: String::new(),
-            attributes: Vec::new(),
-            comment: String::new(),
-            is_fictitious: false,
-        })
+        self.entities.insert(Entity::new(name))
     }
 
     /// Rename an entity's conceptual name. Returns `false` if the id no
