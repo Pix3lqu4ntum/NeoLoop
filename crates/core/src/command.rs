@@ -140,8 +140,9 @@ impl<C: Command> Recorded for C {
 #[derive(Default)]
 pub struct Editor {
     model: Model,
-    done: Vec<Box<dyn Recorded>>,
-    undone: Vec<Box<dyn Recorded>>,
+    done: Vec<(u64, Box<dyn Recorded>)>,
+    undone: Vec<(u64, Box<dyn Recorded>)>,
+    last_revision: u64,
 }
 
 impl Editor {
@@ -150,6 +151,7 @@ impl Editor {
             model,
             done: Vec::new(),
             undone: Vec::new(),
+            last_revision: 0,
         }
     }
 
@@ -162,9 +164,16 @@ impl Editor {
         mut command: C,
     ) -> Result<C::Output, CommandError> {
         let output = command.apply(&mut self.model)?;
-        self.done.push(Box::new(command));
+        self.last_revision += 1;
+        self.done.push((self.last_revision, Box::new(command)));
         self.undone.clear();
         Ok(output)
+    }
+
+    /// Identifies the state of the model: undoing back to a state gives its
+    /// revision again, and a new command never reuses one.
+    pub fn revision(&self) -> u64 {
+        self.done.last().map_or(0, |(revision, _)| *revision)
     }
 
     pub fn can_undo(&self) -> bool {
@@ -177,23 +186,23 @@ impl Editor {
 
     /// Cancel the last command. Returns `false` if there is none.
     pub fn undo(&mut self) -> bool {
-        let Some(mut command) = self.done.pop() else {
+        let Some((revision, mut command)) = self.done.pop() else {
             return false;
         };
         command.undo(&mut self.model);
-        self.undone.push(command);
+        self.undone.push((revision, command));
         true
     }
 
     /// Apply the last cancelled command again. Returns `false` if there is none.
     pub fn redo(&mut self) -> bool {
-        let Some(mut command) = self.undone.pop() else {
+        let Some((revision, mut command)) = self.undone.pop() else {
             return false;
         };
         command
             .redo(&mut self.model)
             .expect("a reverted command applies again");
-        self.done.push(command);
+        self.done.push((revision, command));
         true
     }
 }
@@ -739,6 +748,25 @@ mod tests {
             complement: String::new(),
             comment: String::new(),
         }
+    }
+
+    #[test]
+    fn a_revision_comes_back_with_undo_and_is_never_reused() {
+        let mut editor = Editor::default();
+        assert_eq!(editor.revision(), 0);
+        editor
+            .execute(AddEntity::at("A", Position::default()))
+            .expect("added");
+        let first = editor.revision();
+        editor.undo();
+        assert_eq!(editor.revision(), 0);
+        editor.redo();
+        assert_eq!(editor.revision(), first);
+        editor.undo();
+        editor
+            .execute(AddEntity::at("B", Position::default()))
+            .expect("added");
+        assert_ne!(editor.revision(), first);
     }
 
     #[test]
