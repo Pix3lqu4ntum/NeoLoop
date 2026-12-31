@@ -27,6 +27,9 @@ pub struct Controller {
     /// A name being typed. It keeps the entity it was typed for, since the
     /// selection may change before it is applied.
     draft: Option<(EntityId, String)>,
+    /// The number of the last default name. It never goes back, so that a
+    /// renamed or removed entity does not give its number to the next one.
+    last_number: u32,
 }
 
 /// Screen coordinates are floats, the model keeps integers.
@@ -80,10 +83,11 @@ impl Controller {
     pub fn create_entity(&mut self, x: f32, y: f32) {
         self.commit_draft();
         let model = self.editor.model();
-        let name = (1..)
-            .map(|number| format!("Entité {number}"))
-            .find(|name| model.entities.values().all(|e| e.name != *name))
+        let (number, name) = (self.last_number + 1..)
+            .map(|number| (number, format!("Entité {number}")))
+            .find(|(_, name)| model.entities.values().all(|e| e.name != *name))
             .expect("there are more numbers than entities");
+        self.last_number = number;
         self.selected = self
             .editor
             .execute(AddEntity::at(name, position(x, y)))
@@ -244,6 +248,19 @@ mod tests {
         controller.delete_selected();
 
         assert!(!controller.can_undo());
+    }
+
+    #[test]
+    fn default_names_keep_counting_after_a_rename_or_a_removal() {
+        let mut controller = Controller::default();
+        controller.create_entity(0.0, 0.0);
+        controller.draft_name("Client");
+        controller.create_entity(0.0, 0.0);
+        controller.delete_selected();
+        controller.create_entity(0.0, 0.0);
+
+        let names: Vec<_> = controller.entities().into_iter().map(|e| e.name).collect();
+        assert_eq!(names, ["Client", "Entité 3"]);
     }
 
     #[test]
