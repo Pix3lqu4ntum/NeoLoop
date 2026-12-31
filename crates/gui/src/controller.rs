@@ -137,15 +137,14 @@ impl Controller {
         let Some(first) = model.entities.get(entity).map(|e| e.attributes.is_empty()) else {
             return;
         };
-        let name = (1..)
-            .map(|number| format!("attribut_{number}"))
-            .find(|name| {
-                model
-                    .attributes
-                    .values()
-                    .all(|a| a.conceptual_name != *name)
+        let (number, name) = (self.last_attribute_number + 1..)
+            .map(|number| (number, format!("attribut_{number}")))
+            .find(|(_, name)| {
+                let mut all = model.attributes.values();
+                all.all(|a| a.conceptual_name.to_lowercase() != *name)
             })
             .expect("there are more numbers than attributes");
+        self.last_attribute_number = number;
         let data_type = if first {
             DataType::Counter
         } else {
@@ -436,6 +435,17 @@ mod tests {
         assert!(attributes[0].identifier && !attributes[0].fresh);
         assert_eq!(attributes[1].type_name, "Variable(50)");
         assert!(!attributes[1].identifier && attributes[1].fresh);
+    }
+
+    #[test]
+    fn default_attribute_names_keep_counting() {
+        let mut controller = Controller::default();
+        controller.create_entity(0.0, 0.0);
+        controller.add_attribute();
+        controller.draft_attribute_name(0, "id_client");
+        controller.add_attribute();
+
+        assert_eq!(names(&controller), ["id_client", "attribut_2"]);
     }
 
     #[test]

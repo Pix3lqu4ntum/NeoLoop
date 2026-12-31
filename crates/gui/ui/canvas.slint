@@ -48,14 +48,15 @@ component EntityCard inherits Rectangle {
         // Merise underlines identifiers.
         if attribute.identifier: Rectangle {
             x: 12px * root.zoom;
-            y: label.preferred-height;
+            y: label.y + label.height;
             width: label.preferred-width;
             height: 1px;
             background: Theme.accent;
         }
         label := Text {
             x: 12px * root.zoom;
-            y: 0;
+            y: (parent.height - self.height) / 2;
+            height: self.preferred-height;
             text: attribute.name;
             font-size: Theme.font * root.zoom;
             font-weight: attribute.identifier ? 700 : 400;
