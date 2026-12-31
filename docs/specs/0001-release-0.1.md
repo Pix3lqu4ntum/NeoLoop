@@ -84,7 +84,7 @@ The first attribute of an entity is created as its identifier, with the
 | Variable, Fixe | length | 1 to 65535 |
 | Volumineux, Réel, Monétaire, Compteur, Booléen | none | |
 | Entier | size | 8, 16, 32 or 64 bits |
-| Décimal | precision, scale | precision 1 to 65, scale 2 to 14 and at most the precision |
+| Décimal | precision, scale | precision 2 to 65, scale 2 to 14 and at most the precision |
 | Date, Heure, Date/Heure | none | |
 | JSON, Géométrique, Géographique | none | |
 | Tableau, Libre | | Displayed and preserved, not editable in 0.1 |
