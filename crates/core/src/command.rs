@@ -121,8 +121,9 @@ fn check_attribute(
     Ok(())
 }
 
-/// A reversible mutation, run through [`Editor::execute`].
-pub trait Command {
+/// A reversible mutation, run through [`Editor::execute`]. Commands are `Send`,
+/// so that an [`Editor`] can be served from any thread.
+pub trait Command: Send {
     /// What the caller gets back, such as the ID of a created object.
     type Output;
 
@@ -134,7 +135,7 @@ pub trait Command {
 }
 
 /// Object-safe view of [`Command`], used to store commands of any output type.
-trait Recorded {
+trait Recorded: Send {
     fn redo(&mut self, model: &mut Model) -> Result<(), CommandError>;
     fn undo(&mut self, model: &mut Model);
 }

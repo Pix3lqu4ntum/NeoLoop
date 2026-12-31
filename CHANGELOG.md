@@ -5,6 +5,7 @@
 - `gui`: "Organiser", in the "Disposition" tab, lays the whole diagram out without overlapping cards, as one step that can be undone. Cards glide to their new place.
 - `gui`: the drawing area grows with the diagram.
 - `layout`: force-directed layout of a model, independent of the GUI.
+- `mcp`: MCP server over stdio, started with `neoloop --mcp`, to model, generate the MLD and SQL, lay the diagram out, and open and save files from an AI agent. It does not overwrite files it has not opened or written.
 
 ## v0.1.0 - From a blank canvas to a SQL script
 

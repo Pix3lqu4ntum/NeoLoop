@@ -15,6 +15,8 @@ on:
       - about.hbs
       - scripts/third_party_notices.py
       - crates/gui/**
+      - crates/mcp/**
+      - scripts/try_mcp.py
   workflow_dispatch:
 
 permissions:
@@ -138,6 +140,7 @@ jobs:
           sleep 10
           kill -0 "$pid"
           kill "$pid"
+          python3 scripts/try_mcp.py "$RUNNER_TEMP/NeoLoop.app/Contents/MacOS/neoloop"
 
       - name: Try the download (Windows)
         if: matrix.system == 'windows'
@@ -157,6 +160,9 @@ jobs:
           Start-Sleep -Seconds 10
           if ($app.HasExited) { throw "neoloop.exe exited with code $($app.ExitCode)" }
           Stop-Process -Id $app.Id
+          # The release build has no console: the pipes of an MCP client must reach it.
+          python scripts/try_mcp.py $exe
+          if ($LASTEXITCODE -ne 0) { throw 'the MCP server did not answer' }
 
       # In a bare system, so that a missing package dependency shows.
       - name: Try the download (Linux)
@@ -178,6 +184,11 @@ jobs:
             status=0
             xvfb-run -a timeout 10 neoloop || status=$?
             test "$status" -eq 124
+            # The MCP server needs no display.
+            printf "%s\n" \
+              "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"ci\",\"version\":\"1\"}}}" \
+              "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}" \
+              | timeout 30 neoloop --mcp | grep -F "\"serverInfo\""
           '
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

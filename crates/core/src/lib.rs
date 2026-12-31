@@ -20,6 +20,6 @@ pub use command::{
 pub use entity::{Attribute, DataType, Entity, IntegerWidth, TextProperties};
 pub use id::{AssociationId, AttributeId, EntityId};
 pub use model::Model;
-pub use persistence::{FORMAT_VERSION, PersistenceError};
+pub use persistence::{FORMAT_VERSION, PersistenceError, replace_file};
 pub use position::Position;
 pub use warnings::Warning;
