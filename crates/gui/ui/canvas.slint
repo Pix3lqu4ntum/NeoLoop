@@ -53,13 +53,21 @@ component EntityCard inherits Rectangle {
 
     Text {
         x: 12px * root.zoom;
-        y: 10px * root.zoom;
+        y: root.entity.attributes.length == 0 ? (parent.height - self.height) / 2 : 10px * root.zoom;
+        height: self.preferred-height;
         text: root.entity.name;
         font-size: 14px * root.zoom;
         font-weight: 700;
         color: Theme.text;
     }
-    Rectangle { y: 36px * root.zoom; height: 1px; background: Theme.border; }
+    // Inset by the card border, so that the separator never covers it.
+    if root.entity.attributes.length > 0: Rectangle {
+        x: root.border-width;
+        y: 36px * root.zoom;
+        width: root.width - 2 * root.border-width;
+        height: 1px;
+        background: Theme.border;
+    }
 
     for attribute[index] in root.entity.attributes: Rectangle {
         y: (40px + index * 24px) * root.zoom;
