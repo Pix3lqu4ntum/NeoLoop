@@ -1,7 +1,18 @@
 export struct AttributeView {
     name: string,
     type-name: string,
+    // Rank in the type list, -1 for a type that cannot be edited.
+    type-index: int,
+    // Which parameters the type has: 0 none, 1 length, 2 size, 3 decimal.
+    parameters: int,
+    length: string,
+    size-index: int,
+    precision: string,
+    scale: string,
     identifier: bool,
+    nullable: bool,
+    unique: bool,
+    fresh: bool,
 }
 
 export struct EntityView {
