@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { EntityView } from "model.slint";
-import { Associations, AssociationView, LegShape, LegView } from "associations.slint";
+import { Associations, AssociationView, Bounds, LegShape, LegView } from "associations.slint";
 
 // The drawn grid, in model units. Snapping lands on its lines.
 global Grid {
@@ -122,7 +122,7 @@ component EntityCard inherits Movable {
 
     model-x: entity.x;
     model-y: entity.y;
-    width: 200px * root.zoom;
+    width: entity.width * 1px * root.zoom;
     height: (44px + entity.attributes.length * 24px) * root.zoom;
     border-radius: Theme.radius * root.zoom;
 
@@ -182,17 +182,15 @@ component AssociationBox inherits Movable {
 
     model-x: association.x;
     model-y: association.y;
-    width: 140px * root.zoom;
+    width: association.width * 1px * root.zoom;
     height: (44px + association.attributes.length * 24px) * root.zoom;
     border-radius: 22px * root.zoom;
 
     Text {
         x: (parent.width - self.width) / 2;
         y: root.association.attributes.length == 0 ? (parent.height - self.height) / 2 : 10px * root.zoom;
-        width: min(self.preferred-width, parent.width - 16px * root.zoom);
         height: self.preferred-height;
         text: root.association.name;
-        overflow: elide;
         font-size: 14px * root.zoom;
         font-weight: 700;
         color: Theme.text;
@@ -207,9 +205,7 @@ component AssociationBox inherits Movable {
     for attribute[index] in root.association.attributes: Text {
         x: 12px * root.zoom;
         y: (44px + index * 24px) * root.zoom;
-        width: parent.width - 24px * root.zoom;
         text: attribute.name;
-        overflow: elide;
         font-size: Theme.font * root.zoom;
         color: Theme.text;
     }
@@ -239,13 +235,22 @@ export component Canvas inherits Rectangle {
 
     // Where a leg runs, following the drag in progress.
     pure function shape(index: int, association: AssociationView, leg: LegView) -> LegShape {
+        let entity = root.entities[leg.entity];
+        let association-drag = Associations.drag-association == index;
+        let entity-drag = Associations.drag-entity == leg.entity;
         return Associations.shape(
-            association.x + (Associations.drag-association == index ? Associations.drag-x : 0),
-            association.y + (Associations.drag-association == index ? Associations.drag-y : 0),
-            44 + association.attributes.length * 24,
-            root.entities[leg.entity].x + (Associations.drag-entity == leg.entity ? Associations.drag-x : 0),
-            root.entities[leg.entity].y + (Associations.drag-entity == leg.entity ? Associations.drag-y : 0),
-            44 + root.entities[leg.entity].attributes.length * 24,
+            {
+                x: association.x + (association-drag ? Associations.drag-x : 0),
+                y: association.y + (association-drag ? Associations.drag-y : 0),
+                width: association.width,
+                height: 44 + association.attributes.length * 24,
+            },
+            {
+                x: entity.x + (entity-drag ? Associations.drag-x : 0),
+                y: entity.y + (entity-drag ? Associations.drag-y : 0),
+                width: entity.width,
+                height: 44 + entity.attributes.length * 24,
+            },
             leg.bend);
     }
 

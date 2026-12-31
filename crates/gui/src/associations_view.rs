@@ -6,9 +6,9 @@ use std::{cell::RefCell, rc::Rc};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AssociationView, Associations, LegShape, LegView, MainWindow, attribute_view,
+    AssociationView, Associations, Bounds, LegShape, LegView, MainWindow, attribute_view,
     controller::{AssociationData, Controller, LegData},
-    geometry::{self, ASSOCIATION_WIDTH, Card, ENTITY_WIDTH},
+    geometry::{self, Card},
 };
 
 type State = Rc<RefCell<(Controller, crate::View)>>;
@@ -32,6 +32,7 @@ fn association_view(association: &AssociationData) -> AssociationView {
         name: association.name.as_str().into(),
         x: association.position.x as f32,
         y: association.position.y as f32,
+        width: association.width,
         attributes: ModelRc::new(VecModel::from(attributes)),
         legs: ModelRc::new(VecModel::from(legs)),
         warnings: crate::warnings_model(&association.warnings),
@@ -146,20 +147,14 @@ pub fn connect(window: &MainWindow, state: &State) {
         linked
     });
 
-    global.on_shape(|x, y, height, entity_x, entity_y, entity_height, bend| {
-        let association = Card {
-            x,
-            y,
-            width: ASSOCIATION_WIDTH,
-            height,
+    global.on_shape(|association, entity, bend| {
+        let card = |bounds: Bounds| Card {
+            x: bounds.x,
+            y: bounds.y,
+            width: bounds.width,
+            height: bounds.height,
         };
-        let entity = Card {
-            x: entity_x,
-            y: entity_y,
-            width: ENTITY_WIDTH,
-            height: entity_height,
-        };
-        let leg = geometry::leg(association, entity, bend);
+        let leg = geometry::leg(card(association), card(entity), bend);
         LegShape {
             commands: leg.commands.into(),
             label_x: leg.label.0,
