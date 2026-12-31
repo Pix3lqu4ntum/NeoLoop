@@ -81,6 +81,14 @@ impl Editor {
         Ok(output)
     }
 
+    pub fn can_undo(&self) -> bool {
+        !self.done.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.undone.is_empty()
+    }
+
     /// Cancel the last command. Returns `false` if there is none.
     pub fn undo(&mut self) -> bool {
         let Some(mut command) = self.done.pop() else {

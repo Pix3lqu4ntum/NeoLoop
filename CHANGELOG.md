@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.0.8 - It. 8: Entities on screen
+
+- `gui`: create, move, rename and delete entities, with undo and redo.
+- `core`: positions of objects are saved in the model.
+
 ## v0.0.7 - It. 7: Application skeleton
 
 - `gui`: ribbon, tool palette, canvas with pan and zoom, and properties panel, on demonstration content.
