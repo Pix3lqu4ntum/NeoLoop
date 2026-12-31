@@ -8,6 +8,7 @@ fn link(model: &mut Model, first: EntityId, second: EntityId) -> AssociationId {
         cardinality: Cardinality::ZeroMany,
         role: None,
         forced_pk_side: None,
+        cif_target: false,
     };
     model.add_association(Association {
         name: "Lie".into(),
@@ -15,6 +16,7 @@ fn link(model: &mut Model, first: EntityId, second: EntityId) -> AssociationId {
         attributes: Vec::new(),
         legs: vec![leg(first), leg(second)],
         comment: String::new(),
+        cif_positions: Vec::new(),
         identification: None,
         position: Position::default(),
     })

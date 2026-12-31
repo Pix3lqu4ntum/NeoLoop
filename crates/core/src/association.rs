@@ -14,6 +14,34 @@ pub struct Association {
     pub identification: Option<Identification>,
     #[serde(default)]
     pub position: Position,
+    /// Where the circle of each CIF was moved, in the order of their target
+    /// legs. It never ends with `None`, and is shorter than the number of CIF
+    /// when the last ones were not moved.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cif_positions: Vec<Option<Position>>,
+}
+
+impl Association {
+    /// The ranks of the legs targeted by a CIF. The sources of each are all
+    /// the other legs.
+    pub fn cif_targets(&self) -> impl Iterator<Item = usize> + '_ {
+        let legs = self.legs.iter().enumerate();
+        legs.filter_map(|(rank, leg)| leg.cif_target.then_some(rank))
+    }
+
+    /// Where the circle of the CIF targeting `leg` was moved, if it was.
+    pub fn cif_position(&self, leg: usize) -> Option<Position> {
+        let rank = self.cif_targets().position(|target| target == leg)?;
+        self.cif_positions.get(rank).copied().flatten()
+    }
+
+    pub(crate) fn trim_cif_positions(&mut self) {
+        let targets = self.cif_targets().count();
+        self.cif_positions.truncate(targets);
+        while self.cif_positions.last() == Some(&None) {
+            self.cif_positions.pop();
+        }
+    }
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +58,10 @@ pub struct Leg {
     /// foreign key. Only meaningful when both legs of the association have a
     /// max cardinality of One. Ignored otherwise.
     pub forced_pk_side: Option<bool>,
+    /// The other legs of the association determine this one: a functional
+    /// integrity constraint (CIF), on three legs or more only.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cif_target: bool,
 }
 
 /// The four standard Merise cardinalities carried by each end of an
@@ -68,16 +100,19 @@ mod tests {
                     cardinality: Cardinality::OneMany,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 },
                 Leg {
                     entity_id: b,
                     cardinality: Cardinality::ZeroOne,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 },
             ],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         };
 
@@ -98,16 +133,19 @@ mod tests {
                     cardinality: Cardinality::OneOne,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 },
                 Leg {
                     entity_id: dependent,
                     cardinality: Cardinality::ZeroMany,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 },
             ],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: Some(Identification {
                 weak_entity: dependent,
             }),
@@ -135,16 +173,19 @@ mod tests {
                     cardinality: Cardinality::ZeroOne,
                     role: Some("manager".into()),
                     forced_pk_side: None,
+                    cif_target: false,
                 },
                 Leg {
                     entity_id: employee,
                     cardinality: Cardinality::ZeroMany,
                     role: Some("subordinate".into()),
                     forced_pk_side: None,
+                    cif_target: false,
                 },
             ],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         };
 

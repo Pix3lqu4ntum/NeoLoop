@@ -35,10 +35,12 @@ fn link(model: &mut Model, name: &str, sides: [(EntityId, Cardinality); 2]) {
                 cardinality,
                 role: None,
                 forced_pk_side: None,
+                cif_target: false,
             })
             .collect(),
         comment: String::new(),
         position: Default::default(),
+        cif_positions: Vec::new(),
         identification: None,
     });
 }
@@ -106,10 +108,12 @@ fn a_ternary_association() {
                     cardinality,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 })
                 .collect(),
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         });
     }

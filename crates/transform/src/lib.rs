@@ -226,6 +226,7 @@ mod tests {
             legs: vec![],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         });
 
@@ -241,6 +242,7 @@ mod tests {
             cardinality,
             role: role.map(String::from),
             forced_pk_side: None,
+            cif_target: false,
         }
     }
 
@@ -252,6 +254,7 @@ mod tests {
             legs,
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         });
     }
@@ -415,6 +418,7 @@ mod tests {
             ],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: Some(Identification { weak_entity: weak }),
         });
     }

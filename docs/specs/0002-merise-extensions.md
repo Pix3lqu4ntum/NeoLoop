@@ -403,7 +403,7 @@ New data, all optional:
 - A version 1 file with an association of three legs, written by hand or by an
   agent, already loads in 0.1 and keeps doing so.
 
-This changes the data model and the format: it needs an ADR 0006, and an ADR
+This changes the data model and the format: it needs an ADR 0008, and an ADR
 superseding 0003 for the new conversion rules.
 
 ## Release criteria
@@ -423,7 +423,7 @@ In this order, each usable on its own. Release 0.2 is tickets 1 to 5, release
    associations, identification limited to two legs
 2. `transform`: n-ary associations to tables, alternate keys in the MLD, the SQL
    and the MLD view, ADR replacing 0003
-3. `core`, format version 2 and ADR 0006: CIF, commands and checks
+3. `core`, format version 2 and ADR 0008: CIF, commands and checks
 4. `gui`: CIF tool, panel and drawing
 5. `transform`: keys from CIF, tested against PostgreSQL
 6. `core` and format: inheritances, commands and rules

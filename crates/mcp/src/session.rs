@@ -288,6 +288,7 @@ impl Session {
                         .map(|role| role.trim().to_owned())
                         .filter(|role| !role.is_empty()),
                     forced_pk_side: None,
+                    cif_target: false,
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -304,6 +305,7 @@ impl Session {
             attributes: Vec::new(),
             legs,
             comment: String::new(),
+            cif_positions: Vec::new(),
             identification,
         };
         self.atomically(|session| {

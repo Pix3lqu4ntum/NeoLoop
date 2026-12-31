@@ -12,8 +12,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::Model;
 
-/// Version written to, and accepted from, model files.
-pub const FORMAT_VERSION: u64 = 1;
+/// The latest version of model files. A file is written with the lowest version
+/// that holds its model, so that older releases open what they understand.
+pub const FORMAT_VERSION: u64 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum PersistenceError {
@@ -27,6 +28,8 @@ pub enum PersistenceError {
     DanglingReference(&'static str),
     #[error("an attribute is listed more than once")]
     SharedAttribute,
+    #[error("a CIF belongs to an association of three legs or more")]
+    BinaryCif,
 }
 
 /// Read on its own first, so that a newer file is reported as such rather
@@ -53,7 +56,7 @@ impl Model {
     pub fn to_json(&self) -> Result<String, PersistenceError> {
         self.check_references()?;
         let mut json = serde_json::to_string_pretty(&Document {
-            version: FORMAT_VERSION,
+            version: self.format_version(),
             model: self,
         })?;
         json.push('\n');
@@ -62,11 +65,14 @@ impl Model {
 
     pub fn from_json(json: &str) -> Result<Self, PersistenceError> {
         let Header { version } = serde_json::from_str(json)?;
-        if version != FORMAT_VERSION {
+        if !(1..=FORMAT_VERSION).contains(&version) {
             return Err(PersistenceError::UnsupportedVersion(version));
         }
-        let OwnedDocument { model } = serde_json::from_str(json)?;
+        let OwnedDocument { mut model } = serde_json::from_str(json)?;
         model.check_references()?;
+        for association in model.associations.values_mut() {
+            association.trim_cif_positions();
+        }
         Ok(model)
     }
 
@@ -78,6 +84,12 @@ impl Model {
 
     pub fn load(path: impl AsRef<Path>) -> Result<Self, PersistenceError> {
         Self::from_json(&fs::read_to_string(path)?)
+    }
+
+    /// Version 2 adds CIF, which version 1 readers would drop without a word.
+    fn format_version(&self) -> u64 {
+        let mut legs = self.associations.values().flat_map(|a| &a.legs);
+        if legs.any(|leg| leg.cif_target) { 2 } else { 1 }
     }
 
     fn check_references(&self) -> Result<(), PersistenceError> {
@@ -106,6 +118,9 @@ impl Model {
                 .all(|leg| self.entities.contains_key(leg.entity_id))
             {
                 return dangling("an association leg");
+            }
+            if association.legs.len() < 3 && association.cif_targets().next().is_some() {
+                return Err(PersistenceError::BinaryCif);
             }
             if let Some(identification) = &association.identification
                 && !association
@@ -186,7 +201,7 @@ pub fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {
 mod tests {
     use super::*;
     use crate::{
-        Association, Attribute, Cardinality, DataType, Identification, IntegerWidth, Leg,
+        Association, Attribute, Cardinality, DataType, Identification, IntegerWidth, Leg, Position,
         TextProperties,
     };
 
@@ -203,9 +218,11 @@ mod tests {
                 cardinality: Cardinality::ZeroOne,
                 role: None,
                 forced_pk_side: None,
+                cif_target: false,
             }],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         });
         model
@@ -226,10 +243,10 @@ mod tests {
 
     #[test]
     fn unknown_version_is_rejected_whatever_the_content() {
-        let result = Model::from_json(r#"{"version": 2, "other": []}"#);
+        let result = Model::from_json(r#"{"version": 3, "other": []}"#);
         assert!(matches!(
             result,
-            Err(PersistenceError::UnsupportedVersion(2))
+            Err(PersistenceError::UnsupportedVersion(3))
         ));
     }
 
@@ -347,6 +364,7 @@ mod tests {
             cardinality,
             role: Some("role".into()),
             forced_pk_side: Some(true),
+            cif_target: false,
         };
         let association = || Association {
             name: "Contains".into(),
@@ -360,6 +378,7 @@ mod tests {
             ],
             comment: "comment".into(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: Some(Identification { weak_entity: line }),
         };
         let mut without_attributes = association();
@@ -448,5 +467,75 @@ mod tests {
         fs::remove_dir_all(&directory).expect("removable");
         assert!(result.is_err());
         assert_eq!(content, "previous");
+    }
+
+    /// Three entities linked by one association, with a CIF on its first leg.
+    fn model_with_cif() -> Model {
+        let mut model = Model::new();
+        let legs = ["A", "B", "C"]
+            .map(|name| Leg {
+                entity_id: model.add_entity(name),
+                cardinality: Cardinality::ZeroMany,
+                role: None,
+                forced_pk_side: None,
+                cif_target: name == "A",
+            })
+            .into();
+        model.add_association(Association {
+            name: "Teaches".into(),
+            logic_name: String::new(),
+            attributes: vec![],
+            legs,
+            comment: String::new(),
+            position: Default::default(),
+            cif_positions: vec![Some(Position { x: 3, y: 4 })],
+            identification: None,
+        });
+        model
+    }
+
+    #[test]
+    fn a_cif_makes_a_version_2_file() {
+        let model = model_with_cif();
+
+        let json = model.to_json().expect("valid model");
+
+        assert!(json.starts_with("{\n  \"version\": 2,"));
+        assert_eq!(Model::from_json(&json).expect("loads"), model);
+    }
+
+    #[test]
+    fn a_model_without_cif_stays_a_version_1_file() {
+        let mut model = model_with_cif();
+        let association = model.associations.values_mut().next().expect("one");
+        association.legs[0].cif_target = false;
+        association.cif_positions.clear();
+
+        let json = model.to_json().expect("valid model");
+
+        assert!(json.starts_with("{\n  \"version\": 1,"));
+        assert!(!json.contains("cif_"), "{json}");
+        let saved_again = Model::from_json(&json).and_then(|m| m.to_json());
+        assert_eq!(saved_again.expect("loads"), json);
+    }
+
+    #[test]
+    fn a_cif_on_two_legs_is_rejected() {
+        let mut model = model_with_cif();
+        let json = model.to_json().expect("valid model");
+        model
+            .associations
+            .values_mut()
+            .next()
+            .expect("one")
+            .legs
+            .pop();
+
+        assert!(matches!(model.to_json(), Err(PersistenceError::BinaryCif)));
+        let newer = json.replace("\"version\": 2", "\"version\": 3");
+        assert!(matches!(
+            Model::from_json(&newer),
+            Err(PersistenceError::UnsupportedVersion(3))
+        ));
     }
 }

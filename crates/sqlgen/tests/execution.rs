@@ -39,10 +39,12 @@ fn link(model: &mut Model, name: &str, sides: [(EntityId, Cardinality, Option<&s
                 cardinality,
                 role: role.map(String::from),
                 forced_pk_side: None,
+                cif_target: false,
             })
             .collect(),
         comment: String::new(),
         position: Default::default(),
+        cif_positions: Vec::new(),
         identification: None,
     });
 }
@@ -146,10 +148,12 @@ fn model() -> Model {
                 cardinality,
                 role: None,
                 forced_pk_side: None,
+                cif_target: false,
             })
             .into(),
         comment: String::new(),
         position: Default::default(),
+        cif_positions: Vec::new(),
         identification: None,
     });
     model

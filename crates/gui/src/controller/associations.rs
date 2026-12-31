@@ -8,6 +8,8 @@ use neoloop_core::{
 use super::{AttributeData, Controller, Linking, Target, attribute_data, position, warning};
 use crate::geometry::{self, CARD_HEIGHT, GRID};
 
+const CIF_REMOVED: &str = "CIF supprimée : les pattes ont changé.";
+
 /// In the order the panel lists them.
 const CARDINALITIES: [Cardinality; 4] = [
     Cardinality::ZeroOne,
@@ -185,7 +187,9 @@ impl Controller {
         self.commit_draft();
         self.linking = None;
         if let Some((id, rank, _)) = self.selected_leg(leg) {
-            self.execute(RemoveLeg::new(id, rank));
+            if self.execute(RemoveLeg::new(id, rank)) == Some(true) {
+                self.message = Some(CIF_REMOVED);
+            }
             // The rows below now show other legs.
             self.stamp += 1;
         }
@@ -200,7 +204,9 @@ impl Controller {
         };
         match self.linking.take() {
             Some(Linking::Leg(id)) if self.editor.model().associations.contains_key(id) => {
-                self.execute(AddLeg::new(id, entity));
+                if self.execute(AddLeg::new(id, entity)) == Some(true) {
+                    self.message = Some(CIF_REMOVED);
+                }
                 self.stamp += 1;
                 true
             }
@@ -242,6 +248,7 @@ impl Controller {
             cardinality: Cardinality::ZeroMany,
             role: None,
             forced_pk_side: None,
+            cif_target: false,
         };
         let mut association = Association {
             name,
@@ -249,6 +256,7 @@ impl Controller {
             attributes: Vec::new(),
             legs: vec![leg(first), leg(second)],
             comment: String::new(),
+            cif_positions: Vec::new(),
             identification: None,
             position: Position::default(),
         };

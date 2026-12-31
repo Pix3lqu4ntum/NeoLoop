@@ -39,6 +39,10 @@ pub enum CommandError {
     IdentificationNotBinary,
     #[error("no leg can be added to an identifying association")]
     IdentifyingAssociation,
+    #[error("a CIF belongs to an association of three legs or more")]
+    CifOnBinary,
+    #[error("there is no CIF on this leg")]
+    UnknownCif,
     #[error("relative identification applies to a 1,1 leg only")]
     IdentificationNotOneOne,
     #[error("relative identifications cannot form a cycle")]
@@ -884,6 +888,7 @@ mod tests {
             cardinality: Cardinality::ZeroMany,
             role: None,
             forced_pk_side: None,
+            cif_target: false,
         };
         let association = model.add_association(Association {
             name: "Contains".into(),
@@ -892,6 +897,7 @@ mod tests {
             legs: vec![leg(order), leg(product)],
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         });
         (model, order, association)
@@ -968,10 +974,12 @@ mod tests {
                     cardinality: Cardinality::OneOne,
                     role: None,
                     forced_pk_side: None,
+                    cif_target: false,
                 })
                 .collect(),
             comment: String::new(),
             position: Default::default(),
+            cif_positions: Vec::new(),
             identification: None,
         }
     }
