@@ -1,4 +1,7 @@
 mod controller;
+mod files;
+#[cfg(target_os = "macos")]
+mod quit_guard;
 
 use std::{cell::RefCell, rc::Rc};
 
@@ -95,6 +98,7 @@ impl View {
         window.set_selected(controller.selected_index().map_or(-1, |index| index as i32));
         window.set_can_undo(controller.can_undo());
         window.set_can_redo(controller.can_redo());
+        window.set_modified(controller.is_modified());
     }
 }
 
@@ -176,9 +180,17 @@ fn connect(window: &MainWindow) -> Rc<RefCell<(Controller, View)>> {
 
 fn main() -> Result<(), slint::PlatformError> {
     let window = MainWindow::new()?;
-    connect(&window);
+    let state = connect(&window);
+    let files = files::connect(&window, state, Rc::new(files::NativeDialogs));
+    // Quitting from the menu or the Dock does not close the window first.
+    #[cfg(target_os = "macos")]
+    quit_guard::install(move || files.may_quit());
+    #[cfg(not(target_os = "macos"))]
+    drop(files);
     window.run()
 }
 
+#[cfg(test)]
+mod files_tests;
 #[cfg(test)]
 mod window_tests;

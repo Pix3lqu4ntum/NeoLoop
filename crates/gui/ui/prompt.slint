@@ -1,0 +1,48 @@
+import { Button } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+// Covers the window while a question or a file dialog is open. Without a text,
+// it only blocks the pointer.
+export component Prompt inherits Rectangle {
+    in property <string> text;
+    in property <[string]> choices;
+    callback answered(int);
+
+    background: root.text == "" ? transparent : #1c223066;
+
+    TouchArea {
+        scroll-event(event) => { return accept; }
+    }
+
+    if root.text != "": Rectangle {
+        width: 440px;
+        height: box.preferred-height;
+        background: Theme.surface;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        accessible-role: AccessibleRole.groupbox;
+        accessible-label: root.text;
+
+        box := VerticalLayout {
+            padding: 20px;
+            spacing: 20px;
+
+            Text {
+                text: root.text;
+                wrap: word-wrap;
+                font-size: Theme.font;
+                color: Theme.text;
+            }
+            HorizontalLayout {
+                spacing: Theme.gap;
+                alignment: end;
+                for choice[index] in root.choices: Button {
+                    text: choice;
+                    primary: index == 0;
+                    clicked => { root.answered(index); }
+                }
+            }
+        }
+    }
+}

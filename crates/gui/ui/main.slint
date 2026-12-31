@@ -3,10 +3,12 @@ import { Ribbon } from "toolbar.slint";
 import { Palette } from "palette.slint";
 import { Canvas } from "canvas.slint";
 import { Properties } from "properties.slint";
+import { Prompt } from "prompt.slint";
 import { AttributeView, EntityView } from "model.slint";
 
 export component MainWindow inherits Window {
-    title: "NeoLoop";
+    // The mark shows unsaved changes.
+    title: root.document-title + (root.modified ? " •" : "") + " — NeoLoop";
     preferred-width: 1200px;
     preferred-height: 760px;
     min-width: 900px;
@@ -43,12 +45,39 @@ export component MainWindow inherits Window {
     callback undo;
     callback redo;
 
+    // Files.
+    in property <string> document-title: "Sans titre";
+    in property <bool> modified;
+    // A file dialog or a question is open: nothing else can be done.
+    in property <bool> blocked;
+    in property <string> prompt-text;
+    in property <[string]> prompt-choices;
+    callback new-document;
+    callback open-document;
+    callback save-document;
+    callback save-document-as;
+    callback quit;
+    callback answer-prompt(int);
+    changed blocked => { shortcuts.focus(); }
+
     forward-focus: shortcuts;
 
     shortcuts := FocusScope {
         key-pressed(event) => {
+            // A question takes the keyboard. Escape chooses its last answer.
+            if (root.blocked) {
+                if (event.text == Key.Escape && root.prompt-choices.length > 0) {
+                    root.answer-prompt(root.prompt-choices.length - 1);
+                }
+                return accept;
+            }
             // Control is Cmd on macOS.
             if (event.modifiers.control) {
+                if (event.text == "n") { root.new-document(); return accept; }
+                if (event.text == "o") { root.open-document(); return accept; }
+                if (event.text == "s" && !event.modifiers.shift) { root.save-document(); return accept; }
+                if (event.text == "S" || event.text == "s") { root.save-document-as(); return accept; }
+                if (event.text == "q") { root.quit(); return accept; }
                 if (event.text == "z" && !event.modifiers.shift) { root.undo(); return accept; }
                 if (event.text == "Z" || event.text == "z" || event.text == "y") { root.redo(); return accept; }
                 if (event.text == "+" || event.text == "=") { canvas.zoom-to(canvas.zoom * 1.2); return accept; }
@@ -74,6 +103,10 @@ export component MainWindow inherits Window {
             undo => { root.undo(); }
             redo => { root.redo(); }
             delete-selected => { root.delete-selected(); }
+            new-document => { root.new-document(); }
+            open-document => { root.open-document(); }
+            save-document => { root.save-document(); }
+            save-document-as => { root.save-document-as(); }
         }
 
         HorizontalLayout {
@@ -129,6 +162,12 @@ export component MainWindow inherits Window {
                 Text { text: root.message != "" ? root.message : ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
             }
         }
+    }
+
+    if root.blocked: Prompt {
+        text: root.prompt-text;
+        choices: root.prompt-choices;
+        answered(choice) => { root.answer-prompt(choice); }
     }
     }
 }
