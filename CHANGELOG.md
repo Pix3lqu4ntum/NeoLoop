@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.0.3 - It. 2: Persistence
+
+- `core`: save and load models in a versioned JSON format, with typed errors.
+- `core`: removing an attribute now also detaches it from associations.
+
 ## v0.0.2 - It. 1: Minimal MCD model
 
 - `core`: entities, attributes, associations and the four Merise cardinalities, with stable IDs and a `Model` API that cascades removals.
