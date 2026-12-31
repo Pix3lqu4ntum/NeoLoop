@@ -42,6 +42,10 @@ On other distributions, unpack `neoloop_<version>_linux_x86_64.tar.gz` and run `
 
 The file dialogs need an XDG desktop portal, which most desktops provide, or `zenity`.
 
+### Licences
+
+Every download contains `LICENSE`, `THIRD-PARTY-NOTICES.txt` and `RUST-STANDARD-LIBRARY.html`: in `NeoLoop.app/Contents/Resources` on macOS, in the installation folder on Windows, in `/usr/lib/neoloop` with the `.deb`, and in the `.tar.gz` archive.
+
 ## Running from source
 
 ```sh

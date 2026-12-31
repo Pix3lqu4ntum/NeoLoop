@@ -30,7 +30,12 @@ identifier = "io.github.pix3lqu4ntum.neoloop"
 authors = ["NeoLoop contributors"]
 homepage = "https://github.com/Pix3lqu4ntum/NeoLoop"
 category = "DeveloperTool"
-resources = [{ src = "../../LICENSE", target = "LICENSE" }]
+# The notices are written by scripts/third_party_notices.py before packaging.
+resources = [
+    { src = "../../LICENSE", target = "LICENSE" },
+    { src = "../../target/notices/THIRD-PARTY-NOTICES.txt", target = "THIRD-PARTY-NOTICES.txt" },
+    { src = "../../target/notices/RUST-STANDARD-LIBRARY.html", target = "RUST-STANDARD-LIBRARY.html" },
+]
 out-dir = "../../target/packages"
 binaries = [{ path = "neoloop", main = true }]
 

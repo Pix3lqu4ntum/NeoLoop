@@ -3,6 +3,7 @@
 ## v0.1.0 - From a blank canvas to a SQL script
 
 - Downloads for macOS (universal), Windows (installer) and Linux (`.deb` and archive), built by the release workflow. The binary is now named `neoloop`.
+- Every download carries the licence of NeoLoop and the notices of the third-party components.
 - `gui`: entity cards and association boxes widen to fit their content, by whole grid steps. Association boxes are now at least 160 wide.
 - `gui`: new, open, save and save as, with a question before unsaved changes are lost, on quit included.
 - `core`: a failed save keeps the previous file.

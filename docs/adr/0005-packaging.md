@@ -30,6 +30,12 @@ cargo-packager, at a fixed version, run by `.github/workflows/release.yml`.
 
 Linux is built on Ubuntu 22.04, which fixes the oldest supported glibc.
 
+Each download carries `LICENSE` and the third-party notices, written by
+[cargo-about](https://github.com/EmbarkStudios/cargo-about) (MIT or
+Apache-2.0) at a fixed version. `scripts/third_party_notices.py` adds what it
+does not collect: the other licence and notice files of the crates, and those
+of the Rust standard library. No installer page asks to accept them.
+
 A `v*` tag creates a draft release. Publishing it stays a manual step. The
 workflow can write to the repository only in the job that creates the draft.
 

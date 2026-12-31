@@ -82,6 +82,15 @@ Look for issues labeled `good first issue` if you're new to the project.
 The workflow also runs on pull requests that touch packaging or the GUI, and can
 be started by hand, to build the downloads without releasing.
 
+A new dependency under a licence missing from `about.toml` fails the package
+build. To write the notices shipped in the downloads, before running
+`cargo packager` by hand:
+
+```sh
+cargo install cargo-about --version 0.9.3 --locked --features cli
+python3 scripts/third_party_notices.py
+```
+
 ## License
 
 This project is licensed under GPLv3. By submitting a contribution, you

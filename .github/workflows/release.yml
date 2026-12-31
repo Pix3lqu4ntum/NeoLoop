@@ -11,6 +11,9 @@ on:
       - .github/workflows/release.yml
       - Cargo.toml
       - Cargo.lock
+      - about.toml
+      - about.hbs
+      - scripts/third_party_notices.py
       - crates/gui/**
   workflow_dispatch:
 
@@ -20,6 +23,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_PACKAGER_VERSION: "0.11.8"
+  CARGO_ABOUT_VERSION: "0.9.3"
   MACOSX_DEPLOYMENT_TARGET: "11.0"
 
 jobs:
@@ -58,6 +62,17 @@ jobs:
 
       - name: Install cargo-packager
         run: cargo install cargo-packager --version ${{ env.CARGO_PACKAGER_VERSION }} --locked
+
+      - name: Install cargo-about
+        run: cargo install cargo-about --version ${{ env.CARGO_ABOUT_VERSION }} --locked --features cli
+
+      # The licences of the dependencies ask for their notices in each download.
+      - name: Write the third-party notices
+        shell: bash
+        run: |
+          python=python3
+          if [ "$RUNNER_OS" = Windows ]; then python=python; fi
+          "$python" scripts/third_party_notices.py
 
       - name: Build and package (macOS, Apple Silicon and Intel)
         if: matrix.system == 'macos'
@@ -102,7 +117,7 @@ jobs:
           version="$(cargo pkgid -p gui | sed 's/.*[#@]//')"
           name="neoloop_${version}_linux_x86_64"
           mkdir "$name"
-          cp target/release/neoloop LICENSE README.md "$name/"
+          cp target/release/neoloop LICENSE README.md target/notices/* "$name/"
           tar -czf "dist/$name.tar.gz" "$name"
 
       # Each download is installed and started: still running after a few
@@ -114,6 +129,9 @@ jobs:
           cp -R "$RUNNER_TEMP/dmg/NeoLoop.app" "$RUNNER_TEMP/"
           hdiutil detach "$RUNNER_TEMP/dmg"
           codesign --verify --deep --strict "$RUNNER_TEMP/NeoLoop.app"
+          for file in LICENSE target/notices/*; do
+            cmp "$file" "$RUNNER_TEMP/NeoLoop.app/Contents/Resources/$(basename "$file")"
+          done
           lipo "$RUNNER_TEMP/NeoLoop.app/Contents/MacOS/neoloop" -verify_arch arm64 x86_64
           "$RUNNER_TEMP/NeoLoop.app/Contents/MacOS/neoloop" &
           pid=$!
@@ -129,6 +147,12 @@ jobs:
           Start-Process $setup -ArgumentList '/S' -Wait
           $exe = (Get-ChildItem $env:LOCALAPPDATA -Recurse -Filter neoloop.exe -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           if (-not $exe) { throw 'neoloop.exe was not installed' }
+          foreach ($file in @(Get-Item LICENSE) + @(Get-ChildItem target/notices)) {
+            $installed = Join-Path (Split-Path $exe) $file.Name
+            if ((Get-FileHash $installed).Hash -ne (Get-FileHash $file.FullName).Hash) {
+              throw "$($file.Name) differs from the source"
+            }
+          }
           $app = Start-Process $exe -PassThru
           Start-Sleep -Seconds 10
           if ($app.HasExited) { throw "neoloop.exe exited with code $($app.ExitCode)" }
@@ -138,10 +162,19 @@ jobs:
       - name: Try the download (Linux)
         if: matrix.system == 'linux'
         run: |
-          docker run --rm -v "$PWD/dist:/dist:ro" ubuntu:22.04 bash -euc '
+          mkdir expected
+          cp LICENSE target/notices/* expected/
+          tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP"
+          for file in expected/*; do
+            cmp "$file" "$RUNNER_TEMP"/neoloop_*/"$(basename "$file")"
+          done
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/expected:/expected:ro" ubuntu:22.04 bash -euc '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
             apt-get install -y -qq /dist/*.deb xvfb xauth > /dev/null
+            for file in /expected/*; do
+              cmp "$file" "/usr/lib/neoloop/$(basename "$file")"
+            done
             status=0
             xvfb-run -a timeout 10 neoloop || status=$?
             test "$status" -eq 124
