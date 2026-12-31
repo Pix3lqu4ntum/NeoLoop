@@ -19,33 +19,80 @@ moved, renamed and deleted.
 
 - Every change to the model is one command, and can be undone.
 - A typed value is applied on Enter, on focus loss, or before any other action.
-- An action that cannot be done is disabled, or explains why in the status bar.
+- A refused value restores the previous one, and the status bar says why.
 - The application never loses work without asking.
 - UI texts are in French. Code and documents are in English.
 
+## Merise rules
+
+The application follows the Merise method. "Refused" means the action cannot be
+done. "Warned" means it can, and the object is marked until it is fixed: a model
+being drawn is often incomplete.
+
+### Data dictionary
+
+| Rule | Enforcement |
+|------|-------------|
+| An attribute name is unique in the whole MCD, entities and associations together. | Refused |
+| Names are compared without case or surrounding spaces: `Nom` and `nom ` are the same. | Refused |
+| An attribute belongs to exactly one entity or association. | Refused |
+| An attribute name is not empty. | Refused |
+
+So two entities cannot both have `nom`: they are named `nom_client` and
+`nom_produit`. A new attribute gets a free default name (`attribut_1`, ...).
+
+### Entities and associations
+
+| Rule | Enforcement |
+|------|-------------|
+| Entity names are unique, as are association names. | Refused |
+| An entity has an identifier. | Warned |
+| An identifier is never NULL. | Refused |
+| An entity takes part in at least one association. | Warned |
+| An association has no identifier of its own. | Refused |
+| An association links at least two legs. | Refused |
+| A leg has one of the cardinalities `0,1`, `1,1`, `0,n`, `1,n`. | By construction |
+| A reflexive association names the role of each leg. | Warned |
+| An association with a `0,1` or `1,1` leg carries no attribute: it belongs to that entity. | Warned |
+| Relative identification applies to a `1,1` leg only, without cycle. | Refused |
+
+### Not checked
+
+Whether an attribute is elementary, or whether the model is normalized, depends
+on the meaning of the data. The application does not judge it.
+
 ## 1. Attributes of entities
 
-In the properties panel, for the selected entity:
+The properties panel lists the attributes of the selected entity, one row each.
 
-| Action | Behavior |
-|--------|----------|
-| Add | "Ajouter un attribut" appends one and focuses its name. Enter adds the next one. |
-| Name | Editable. An empty name is refused. A name used twice in the entity is flagged. |
-| Type | Drop-down list with the Looping names. Default: `Variable(50)`. |
-| Parameters | Length for Variable and Fixed (1 to 65535). Precision (1 to 65) and scale (2 to 14, at most the precision) for Decimal. |
-| Identifier | Check box. An identifier is never nullable. Several make a composite key. |
-| Mandatory, unique | Check boxes. Mandatory by default. |
-| Order | Move up and move down. |
-| Delete | Removes the attribute. |
+| Action | How | Result |
+|--------|-----|--------|
+| Add | "Ajouter un attribut" button, or Enter in the last name | A row is appended and its name is selected, ready to be typed over |
+| Rename | Type in the name field | Applied as described in the common rules |
+| Choose a type | Drop-down list | See below |
+| Identifier | "Identifiant" check box | Makes the attribute NOT NULL. Several make a composite identifier |
+| Nullable | "NULL autorisé" check box | Checked by default. Disabled for an identifier |
+| Unique | "Unique" check box | Unchecked by default |
+| Reorder | Up and down buttons | |
+| Delete | Cross at the end of the row | No confirmation, undo restores it |
 
-The first attribute of an entity is proposed as a `Counter` identifier.
-Array and free types, comments and complements are not editable in 0.1; they
-are displayed and preserved.
+The first attribute of an entity is created as its identifier, with the
+`Counter` type. The next ones are `Variable(50)`, nullable.
 
-On the card: identifiers underlined and first in the given order, types shown
-when the "Types" toggle is on. The card widens to fit long names.
+| Type shown | Parameters | Allowed values |
+|------------|------------|----------------|
+| Variable, Fixe | length | 1 to 65535 |
+| Volumineux, Réel, Monétaire, Compteur, Booléen | none | |
+| Entier | size | 8, 16, 32 or 64 bits |
+| Décimal | precision, scale | precision 1 to 65, scale 2 to 14 and at most the precision |
+| Date, Heure, Date/Heure | none | |
+| JSON, Géométrique, Géographique | none | |
+| Tableau, Libre | | Displayed and preserved, not editable in 0.1 |
 
-An entity without identifier is marked with a warning.
+Comments and complements are preserved but not editable in 0.1.
+
+On the card, identifiers come in their order, underlined as in Merise. Types are
+shown when the "Types" toggle is on. The card widens to fit long names.
 
 ## 2. Associations
 
@@ -82,6 +129,7 @@ Three legs or more: not in 0.1, as the MLD rules reject them.
 ## Release criteria
 
 - The goal scenario works on macOS, Linux and Windows.
+- A download is published for each of the three systems.
 - The exported script runs on a real PostgreSQL, checked by an automated test.
 - README with a capture and installation steps, CHANGELOG, tag `v0.1.0`.
 
@@ -104,11 +152,15 @@ Each one is usable on its own, in this order.
 7. SQL view and export, tested against PostgreSQL
 8. Release 0.1: three platforms, README, packaging
 
-## Open questions
+## Decisions
 
-| Question | Proposal |
+| Question | Decision |
 |----------|----------|
-| Are attributes mandatory by default? | Yes |
-| Must attribute names be unique in the whole model, as in a Merise dictionary? | No, only within their object |
-| Is editing on the card itself needed in 0.1, beside the panel? | No, after 0.1 |
-| Which systems must have a ready-made download? | macOS, Windows and Linux |
+| Attributes by default | Nullable, except identifiers |
+| Attribute names | Unique in the whole model (Merise data dictionary) |
+| Ready-made downloads | macOS, Windows and Linux |
+
+## Open question
+
+Should names and attributes be editable directly on the card (double-click), or
+only in the properties panel? Proposal: panel only in 0.1, card editing after.
