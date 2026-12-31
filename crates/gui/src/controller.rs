@@ -2,8 +2,9 @@
 //! no window, so that it can be tested.
 
 use neoloop_core::{
-    AddEntity, Attribute, DataType, Editor, EntityId, IntegerWidth, MoveEntity, Position,
-    RemoveEntity, RenameEntity,
+    AddAttribute, AddEntity, Attribute, AttributeId, Command, CommandError, DataType, Editor,
+    EntityId, IntegerWidth, MoveEntity, Position, RemoveAttribute, RemoveEntity, RenameEntity,
+    TextProperties, UpdateAttribute,
 };
 
 #[derive(PartialEq)]
@@ -11,6 +12,8 @@ pub struct AttributeData {
     pub name: String,
     pub type_name: String,
     pub identifier: bool,
+    /// Just added: its name is to be typed.
+    pub fresh: bool,
 }
 
 #[derive(PartialEq)]
@@ -20,16 +23,29 @@ pub struct EntityData {
     pub attributes: Vec<AttributeData>,
 }
 
+/// What a typed name is for.
+#[derive(Clone, Copy)]
+enum Target {
+    Entity(EntityId),
+    Attribute(AttributeId),
+}
+
 #[derive(Default)]
 pub struct Controller {
     editor: Editor,
     selected: Option<EntityId>,
     /// A name being typed. It keeps the entity it was typed for, since the
     /// selection may change before it is applied.
-    draft: Option<(EntityId, String)>,
+    draft: Option<(Target, String)>,
+    added: Option<AttributeId>,
+    /// Why the last action was refused, in the words of the user.
+    message: Option<&'static str>,
+    /// Changes when the fields of the panel must be read again from the model.
+    stamp: i32,
     /// The number of the last default name. It never goes back, so that a
     /// renamed or removed entity does not give its number to the next one.
     last_number: u32,
+    last_attribute_number: u32,
 }
 
 /// Screen coordinates are floats, the model keeps integers.
@@ -63,8 +79,11 @@ impl Controller {
                 attributes: entity
                     .attributes
                     .iter()
-                    .filter_map(|&id| model.attributes.get(id))
-                    .map(attribute_data)
+                    .filter_map(|&id| Some((id, model.attributes.get(id)?)))
+                    .map(|(id, attribute)| AttributeData {
+                        fresh: self.added == Some(id),
+                        ..attribute_data(attribute)
+                    })
                     .collect(),
             })
             .collect()
@@ -77,7 +96,98 @@ impl Controller {
 
     pub fn select(&mut self, index: i32) {
         self.commit_draft();
+        self.added = None;
         self.selected = self.id_at(index);
+        self.stamp += 1;
+    }
+
+    pub fn message(&self) -> &str {
+        self.message.unwrap_or_default()
+    }
+
+    pub fn stamp(&self) -> i32 {
+        self.stamp
+    }
+
+    /// Run a command, and keep the reason if it is refused.
+    fn execute<C: Command + 'static>(&mut self, command: C) -> Option<C::Output> {
+        match self.editor.execute(command) {
+            Ok(output) => {
+                self.message = None;
+                Some(output)
+            }
+            Err(error) => {
+                self.message = Some(explain(&error));
+                self.stamp += 1;
+                None
+            }
+        }
+    }
+
+    fn attribute_at(&self, index: i32) -> Option<AttributeId> {
+        let entity = self.editor.model().entities.get(self.selected?)?;
+        entity.attributes.get(usize::try_from(index).ok()?).copied()
+    }
+
+    /// The first attribute of an entity is its identifier.
+    pub fn add_attribute(&mut self) {
+        self.commit_draft();
+        let model = self.editor.model();
+        let Some(entity) = self.selected else { return };
+        let Some(first) = model.entities.get(entity).map(|e| e.attributes.is_empty()) else {
+            return;
+        };
+        let name = (1..)
+            .map(|number| format!("attribut_{number}"))
+            .find(|name| {
+                model
+                    .attributes
+                    .values()
+                    .all(|a| a.conceptual_name != *name)
+            })
+            .expect("there are more numbers than attributes");
+        let data_type = if first {
+            DataType::Counter
+        } else {
+            DataType::Variable(TextProperties {
+                length: Some(50),
+                collation: None,
+            })
+        };
+        let attribute = Attribute {
+            conceptual_name: name,
+            logic_name: String::new(),
+            data_type,
+            is_nullable: !first,
+            is_unique: false,
+            is_identifier: first,
+            complement: String::new(),
+            comment: String::new(),
+        };
+        self.added = self.execute(AddAttribute::new(entity, attribute));
+    }
+
+    pub fn delete_attribute(&mut self, index: i32) {
+        // Found first: applying the draft does not change the order.
+        let id = self.attribute_at(index);
+        self.commit_draft();
+        if let Some(id) = id {
+            self.execute(RemoveAttribute::new(id));
+        }
+    }
+
+    /// An identifier stops being nullable, and stays so if it is unchecked.
+    pub fn set_identifier(&mut self, index: i32, identifier: bool) {
+        self.commit_draft();
+        let Some(id) = self.attribute_at(index) else {
+            return;
+        };
+        let mut attribute = self.editor.model().attributes[id].clone();
+        if attribute.is_identifier != identifier {
+            attribute.is_identifier = identifier;
+            attribute.is_nullable &= !identifier;
+            self.execute(UpdateAttribute::new(id, attribute));
+        }
     }
 
     pub fn create_entity(&mut self, x: f32, y: f32) {
@@ -88,10 +198,9 @@ impl Controller {
             .find(|(_, name)| model.entities.values().all(|e| e.name != *name))
             .expect("there are more numbers than entities");
         self.last_number = number;
-        self.selected = self
-            .editor
-            .execute(AddEntity::at(name, position(x, y)))
-            .ok();
+        self.added = None;
+        self.selected = self.execute(AddEntity::at(name, position(x, y)));
+        self.stamp += 1;
     }
 
     pub fn move_entity(&mut self, index: i32, x: f32, y: f32) {
@@ -100,27 +209,44 @@ impl Controller {
         let target = position(x, y);
         // A click without a move must not fill the history.
         if self.editor.model().entities[id].position != target {
-            self.editor
-                .execute(MoveEntity::new(id, target))
-                .expect("the entity exists");
+            self.execute(MoveEntity::new(id, target));
         }
     }
 
     pub fn draft_name(&mut self, name: &str) {
-        self.draft = self.selected.map(|id| (id, name.to_owned()));
+        self.draft = self
+            .selected
+            .map(|id| (Target::Entity(id), name.to_owned()));
     }
 
-    /// Rename the entity whose name was being typed, if any.
+    pub fn draft_attribute_name(&mut self, index: i32, name: &str) {
+        self.draft = self
+            .attribute_at(index)
+            .map(|id| (Target::Attribute(id), name.to_owned()));
+    }
+
+    /// Apply the name being typed, if any.
     pub fn commit_draft(&mut self) {
-        let Some((id, name)) = self.draft.take() else {
+        let Some((target, name)) = self.draft.take() else {
             return;
         };
         let name = name.trim();
-        let entity = self.editor.model().entities.get(id);
-        if !name.is_empty() && entity.is_some_and(|e| e.name != name) {
-            self.editor
-                .execute(RenameEntity::new(id, name))
-                .expect("the entity exists");
+        let model = self.editor.model();
+        match target {
+            Target::Entity(id) => {
+                if model.entities.get(id).is_some_and(|e| e.name != name) {
+                    self.execute(RenameEntity::new(id, name));
+                }
+            }
+            Target::Attribute(id) => {
+                let Some(mut attribute) = model.attributes.get(id).cloned() else {
+                    return;
+                };
+                if attribute.conceptual_name != name {
+                    attribute.conceptual_name = name.to_owned();
+                    self.execute(UpdateAttribute::new(id, attribute));
+                }
+            }
         }
     }
 
@@ -142,12 +268,18 @@ impl Controller {
 
     pub fn undo(&mut self) {
         self.commit_draft();
+        self.added = None;
+        self.message = None;
         self.editor.undo();
+        self.stamp += 1;
     }
 
     pub fn redo(&mut self) {
         self.commit_draft();
+        self.added = None;
+        self.message = None;
         self.editor.redo();
+        self.stamp += 1;
     }
 }
 
@@ -156,6 +288,16 @@ fn attribute_data(attribute: &Attribute) -> AttributeData {
         name: attribute.conceptual_name.clone(),
         type_name: type_name(&attribute.data_type),
         identifier: attribute.is_identifier,
+        fresh: false,
+    }
+}
+
+fn explain(error: &CommandError) -> &'static str {
+    match error {
+        CommandError::EmptyName => "Le nom ne peut pas être vide.",
+        CommandError::DuplicateName => "Ce nom est déjà utilisé dans le modèle.",
+        CommandError::NullableIdentifier => "Un identifiant ne peut pas être NULL.",
+        _ => "Cette action n'est pas possible.",
     }
 }
 
@@ -275,5 +417,57 @@ mod tests {
 
         assert_eq!(controller.entities()[0].name, "Client");
         assert_eq!(controller.entities()[1].name, "Entité 2");
+    }
+
+    fn names(controller: &Controller) -> Vec<String> {
+        let entity = &controller.entities()[0];
+        entity.attributes.iter().map(|a| a.name.clone()).collect()
+    }
+
+    #[test]
+    fn the_first_attribute_is_the_identifier() {
+        let mut controller = Controller::default();
+        controller.create_entity(0.0, 0.0);
+        controller.add_attribute();
+        controller.add_attribute();
+
+        let attributes = &controller.entities()[0].attributes;
+        assert_eq!(attributes[0].type_name, "Compteur");
+        assert!(attributes[0].identifier && !attributes[0].fresh);
+        assert_eq!(attributes[1].type_name, "Variable(50)");
+        assert!(!attributes[1].identifier && attributes[1].fresh);
+    }
+
+    #[test]
+    fn a_used_name_is_refused_with_a_reason() {
+        let mut controller = Controller::default();
+        controller.create_entity(0.0, 0.0);
+        controller.add_attribute();
+        controller.add_attribute();
+        let stamp = controller.stamp();
+
+        controller.draft_attribute_name(1, "ATTRIBUT_1");
+        controller.commit_draft();
+
+        assert_eq!(names(&controller), ["attribut_1", "attribut_2"]);
+        assert!(controller.message().contains("déjà utilisé"));
+        assert_ne!(controller.stamp(), stamp);
+    }
+
+    #[test]
+    fn attributes_are_renamed_marked_and_deleted() {
+        let mut controller = Controller::default();
+        controller.create_entity(0.0, 0.0);
+        controller.add_attribute();
+        controller.add_attribute();
+        controller.draft_attribute_name(1, "email");
+
+        controller.set_identifier(1, true);
+        assert!(controller.entities()[0].attributes[1].identifier);
+        controller.delete_attribute(0);
+        assert_eq!(names(&controller), ["email"]);
+
+        controller.undo();
+        assert_eq!(names(&controller), ["attribut_1", "email"]);
     }
 }

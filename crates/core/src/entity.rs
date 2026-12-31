@@ -26,7 +26,7 @@ impl Entity {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attribute {
     pub conceptual_name: String,
     pub logic_name: String,

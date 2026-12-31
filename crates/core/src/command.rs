@@ -9,6 +9,12 @@ use crate::{
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CommandError {
+    #[error("the name is empty")]
+    EmptyName,
+    #[error("the name is already used")]
+    DuplicateName,
+    #[error("an identifier cannot be nullable")]
+    NullableIdentifier,
     #[error("the entity does not exist")]
     UnknownEntity,
     #[error("the attribute does not exist")]
@@ -19,6 +25,54 @@ pub enum CommandError {
     UnlinkedWeakEntity,
     #[error("attributes must be added once the association exists")]
     AttributesOnNewAssociation,
+}
+
+/// Names are compared without case or surrounding spaces.
+fn same_name(left: &str, right: &str) -> bool {
+    left.trim().to_lowercase() == right.trim().to_lowercase()
+}
+
+/// Entity names are unique in the model.
+fn check_entity_name(
+    model: &Model,
+    name: &str,
+    except: Option<EntityId>,
+) -> Result<(), CommandError> {
+    if name.trim().is_empty() {
+        return Err(CommandError::EmptyName);
+    }
+    let taken = model
+        .entities
+        .iter()
+        .any(|(id, entity)| Some(id) != except && same_name(&entity.name, name));
+    if taken {
+        return Err(CommandError::DuplicateName);
+    }
+    Ok(())
+}
+
+/// Attribute names are unique in the whole model, as in a Merise data
+/// dictionary.
+fn check_attribute(
+    model: &Model,
+    attribute: &Attribute,
+    except: Option<AttributeId>,
+) -> Result<(), CommandError> {
+    let name = &attribute.conceptual_name;
+    if name.trim().is_empty() {
+        return Err(CommandError::EmptyName);
+    }
+    let taken = model
+        .attributes
+        .iter()
+        .any(|(id, other)| Some(id) != except && same_name(&other.conceptual_name, name));
+    if taken {
+        return Err(CommandError::DuplicateName);
+    }
+    if attribute.is_identifier && attribute.is_nullable {
+        return Err(CommandError::NullableIdentifier);
+    }
+    Ok(())
 }
 
 /// A reversible mutation, run through [`Editor::execute`].
@@ -164,6 +218,9 @@ impl Command for AddEntity {
     type Output = EntityId;
 
     fn apply(&mut self, model: &mut Model) -> Result<EntityId, CommandError> {
+        if let Creation::Pending(entity) = &self.0 {
+            check_entity_name(model, &entity.name, None)?;
+        }
         Ok(self.0.apply(&mut model.entities))
     }
 
@@ -191,10 +248,11 @@ impl Command for RenameEntity {
     type Output = ();
 
     fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
-        let entity = model
-            .entities
-            .get_mut(self.id)
-            .ok_or(CommandError::UnknownEntity)?;
+        if !model.entities.contains_key(self.id) {
+            return Err(CommandError::UnknownEntity);
+        }
+        check_entity_name(model, &self.name, Some(self.id))?;
+        let entity = &mut model.entities[self.id];
         std::mem::swap(&mut entity.name, &mut self.name);
         Ok(())
     }
@@ -222,12 +280,14 @@ impl Command for AddAttribute {
     type Output = AttributeId;
 
     fn apply(&mut self, model: &mut Model) -> Result<AttributeId, CommandError> {
-        let entity = model
-            .entities
-            .get_mut(self.entity)
-            .ok_or(CommandError::UnknownEntity)?;
+        if !model.entities.contains_key(self.entity) {
+            return Err(CommandError::UnknownEntity);
+        }
+        if let Creation::Pending(attribute) = &self.attribute {
+            check_attribute(model, attribute, None)?;
+        }
         let id = self.attribute.apply(&mut model.attributes);
-        entity.attributes.push(id);
+        model.entities[self.entity].attributes.push(id);
         Ok(id)
     }
 
@@ -378,38 +438,33 @@ impl Command for RemoveAttribute {
     }
 }
 
-pub struct RenameAttribute {
+/// Replace the properties of an attribute: name, type and options.
+pub struct UpdateAttribute {
     id: AttributeId,
-    /// The name to set: the new one before `apply`, the old one after.
-    name: String,
+    /// The value to set: the new one before `apply`, the old one after.
+    attribute: Attribute,
 }
 
-impl RenameAttribute {
-    pub fn new(id: AttributeId, name: impl Into<String>) -> Self {
-        Self {
-            id,
-            name: name.into(),
-        }
+impl UpdateAttribute {
+    pub fn new(id: AttributeId, attribute: Attribute) -> Self {
+        Self { id, attribute }
     }
 }
 
-impl Command for RenameAttribute {
+impl Command for UpdateAttribute {
     type Output = ();
 
     fn apply(&mut self, model: &mut Model) -> Result<(), CommandError> {
-        let attribute = model
-            .attributes
-            .get_mut(self.id)
-            .ok_or(CommandError::UnknownAttribute)?;
-        std::mem::swap(&mut attribute.conceptual_name, &mut self.name);
+        if !model.attributes.contains_key(self.id) {
+            return Err(CommandError::UnknownAttribute);
+        }
+        check_attribute(model, &self.attribute, Some(self.id))?;
+        std::mem::swap(&mut model.attributes[self.id], &mut self.attribute);
         Ok(())
     }
 
     fn revert(&mut self, model: &mut Model) {
-        std::mem::swap(
-            &mut model.attributes[self.id].conceptual_name,
-            &mut self.name,
-        );
+        std::mem::swap(&mut model.attributes[self.id], &mut self.attribute);
     }
 }
 
@@ -472,12 +527,14 @@ impl Command for AddAssociationAttribute {
     type Output = AttributeId;
 
     fn apply(&mut self, model: &mut Model) -> Result<AttributeId, CommandError> {
-        let association = model
-            .associations
-            .get_mut(self.association)
-            .ok_or(CommandError::UnknownAssociation)?;
+        if !model.associations.contains_key(self.association) {
+            return Err(CommandError::UnknownAssociation);
+        }
+        if let Creation::Pending(attribute) = &self.attribute {
+            check_attribute(model, attribute, None)?;
+        }
         let id = self.attribute.apply(&mut model.attributes);
-        association.attributes.push(id);
+        model.associations[self.association].attributes.push(id);
         Ok(id)
     }
 
@@ -788,7 +845,7 @@ mod tests {
             .execute(AddAssociationAttribute::new(link, attribute("weight")))
             .unwrap();
         editor
-            .execute(RenameAttribute::new(weight, "cost"))
+            .execute(UpdateAttribute::new(weight, attribute("cost")))
             .unwrap();
 
         while editor.undo() {}
@@ -863,5 +920,49 @@ mod tests {
         let id = editor.execute(AddEntity::at("Client", position)).unwrap();
 
         assert_eq!(editor.model().entities[id].position, position);
+    }
+
+    #[test]
+    fn names_are_unique_as_in_a_data_dictionary() {
+        let mut editor = Editor::default();
+        let client = editor.execute(AddEntity::new("Client")).unwrap();
+        let product = editor.execute(AddEntity::new("Product")).unwrap();
+        editor
+            .execute(AddAttribute::new(client, attribute("nom")))
+            .unwrap();
+
+        assert_eq!(
+            editor.execute(AddAttribute::new(product, attribute(" NOM "))),
+            Err(CommandError::DuplicateName)
+        );
+        assert_eq!(
+            editor.execute(AddAttribute::new(product, attribute("  "))),
+            Err(CommandError::EmptyName)
+        );
+        assert_eq!(
+            editor.execute(AddEntity::new("client")),
+            Err(CommandError::DuplicateName)
+        );
+        assert_eq!(
+            editor.execute(RenameEntity::new(product, "CLIENT")),
+            Err(CommandError::DuplicateName)
+        );
+        // Changing only the case of a name is allowed.
+        editor.execute(RenameEntity::new(client, "CLIENT")).unwrap();
+    }
+
+    #[test]
+    fn an_identifier_cannot_be_nullable() {
+        let mut editor = Editor::default();
+        let entity = editor.execute(AddEntity::new("Client")).unwrap();
+        let mut id = attribute("id");
+        id.is_identifier = true;
+        id.is_nullable = true;
+
+        assert_eq!(
+            editor.execute(AddAttribute::new(entity, id)),
+            Err(CommandError::NullableIdentifier)
+        );
+        assert!(editor.model().attributes.is_empty());
     }
 }
