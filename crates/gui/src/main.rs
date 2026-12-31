@@ -1,4 +1,5 @@
 mod controller;
+mod documents;
 mod files;
 #[cfg(target_os = "macos")]
 mod quit_guard;
@@ -99,6 +100,7 @@ impl View {
         window.set_can_undo(controller.can_undo());
         window.set_can_redo(controller.can_redo());
         window.set_modified(controller.is_modified());
+        documents::refresh(window, controller);
     }
 }
 
@@ -175,6 +177,7 @@ fn connect(window: &MainWindow) -> Rc<RefCell<(Controller, View)>> {
             .draft_parameter(index, parameter, &text)
     });
 
+    documents::connect(window, &state);
     state
 }
 

@@ -6,7 +6,7 @@ use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferTyp
 use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, LogicalSize, SharedString};
 
-use super::{Controller, MainWindow, View, connect};
+use super::{Controller, Documents, MainWindow, View, connect};
 
 struct Headless;
 
@@ -150,4 +150,20 @@ fn the_magnet_follows_the_grid_when_zoomed() {
 
     // 50 and 40 pixels are about 42 and 33 model units.
     assert_eq!(app.position(0), (440, 320));
+}
+
+#[test]
+fn a_problem_is_listed_and_clicking_it_selects_the_object() {
+    let app = App::new();
+    app.create_at(app.origin.0 + 100.0, app.origin.1 + 100.0);
+    app.window.invoke_select(-1);
+    let documents = app.window.global::<Documents>();
+
+    documents.invoke_show(1);
+    assert!(documents.get_problem().contains("identifiant"));
+
+    // The only row of the list.
+    app.drag((600.0, 172.0), (0.0, 0.0));
+    assert_eq!(documents.get_view(), 0);
+    assert_eq!(app.window.get_selected(), 0);
 }

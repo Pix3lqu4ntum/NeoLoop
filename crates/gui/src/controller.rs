@@ -221,6 +221,10 @@ impl Controller {
             .collect()
     }
 
+    pub fn model(&self) -> &neoloop_core::Model {
+        self.editor.model()
+    }
+
     pub fn selected_index(&self) -> Option<usize> {
         let selected = self.selected?;
         self.ids().iter().position(|&id| id == selected)
@@ -541,7 +545,7 @@ fn explain(error: &CommandError) -> &'static str {
 }
 
 /// The names Looping users know.
-fn type_name(data_type: &DataType) -> String {
+pub fn type_name(data_type: &DataType) -> String {
     let sized = |name: &str, length: Option<u32>| match length {
         Some(length) => format!("{name}({length})"),
         None => name.to_owned(),

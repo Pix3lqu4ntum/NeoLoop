@@ -4,7 +4,10 @@ import { Palette } from "palette.slint";
 import { Canvas } from "canvas.slint";
 import { Properties } from "properties.slint";
 import { Prompt } from "prompt.slint";
+import { Documents, DocumentPane, ViewTabs } from "documents.slint";
 import { AttributeView, EntityView } from "model.slint";
+
+export { Documents }
 
 export component MainWindow inherits Window {
     // The mark shows unsaved changes.
@@ -66,6 +69,10 @@ export component MainWindow inherits Window {
         palette.tool = 0;
     }
 
+    // The MLD view covers the canvas: keys must not edit what is hidden.
+    property <int> view: Documents.view;
+    changed view => { shortcuts.focus(); }
+
     forward-focus: shortcuts;
 
     shortcuts := FocusScope {
@@ -91,6 +98,7 @@ export component MainWindow inherits Window {
                 if (event.text == "0") { canvas.zoom-to(1); return accept; }
                 return reject;
             }
+            if (root.view != 0) { return reject; }
             if (event.text == "v" || event.text == Key.Escape) { palette.tool = 0; return accept; }
             if (event.text == "e") { palette.tool = 1; return accept; }
             if (event.text == "a") { palette.tool = 2; return accept; }
@@ -105,7 +113,7 @@ export component MainWindow inherits Window {
             zoom-reset => { canvas.zoom-to(1); }
             can-undo: root.can-undo;
             can-redo: root.can-redo;
-            can-delete: canvas.selected >= 0;
+            can-delete: root.view == 0 && canvas.selected >= 0;
             undo => { root.undo(); }
             redo => { root.redo(); }
             delete-selected => { root.delete-selected(); }
@@ -152,7 +160,6 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Where the MCD, MLD and SQL views will be switched.
         if ribbon.show-status: Rectangle {
             height: 32px;
             background: Theme.surface;
@@ -162,12 +169,17 @@ export component MainWindow inherits Window {
                 padding-right: 16px;
                 spacing: 20px;
                 alignment: start;
-                Text { text: "MCD"; vertical-alignment: center; font-size: Theme.font; font-weight: 700; color: Theme.accent; }
-                Text { text: "MLD"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
-                Text { text: "SQL"; vertical-alignment: center; font-size: Theme.font; color: Theme.disabled; }
+                ViewTabs { }
                 Text { text: root.message != "" ? root.message : ribbon.hint != "" ? ribbon.hint : palette.hint != "" ? palette.hint : root.entities.length == 0 ? "Choisissez l'outil Entité (E), puis cliquez sur le canvas." : ""; vertical-alignment: center; font-size: Theme.font; color: Theme.muted; }
             }
         }
+    }
+
+    if root.view != 0: DocumentPane {
+        y: ribbon.height;
+        width: parent.width;
+        height: parent.height - ribbon.height - (ribbon.show-status ? 32px : 0px);
+        pressed => { shortcuts.focus(); }
     }
 
     if root.blocked: Prompt {

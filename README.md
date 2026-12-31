@@ -11,4 +11,4 @@ Open-source, modern Merise data modeler (MCD/MLD/MPD) built in Rust + Slint. Lig
 cargo run -p gui
 ```
 
-The GUI creates and edits entities, and saves them to `.neoloop.json` files. On Linux, install the libraries listed in [CONTRIBUTING.md](CONTRIBUTING.md) first; the file dialogs also need an XDG desktop portal or `zenity`.
+The GUI creates and edits entities, saves them to `.neoloop.json` files and shows the logical model. On Linux, install the libraries listed in [CONTRIBUTING.md](CONTRIBUTING.md) first; the file dialogs also need an XDG desktop portal or `zenity`.

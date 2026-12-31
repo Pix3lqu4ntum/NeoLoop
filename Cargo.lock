@@ -1595,6 +1595,7 @@ dependencies = [
  "rfd",
  "slint",
  "slint-build",
+ "transform",
 ]
 
 [[package]]

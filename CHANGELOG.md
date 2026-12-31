@@ -4,6 +4,7 @@
 
 - `gui`: new, open, save and save as, with a question before unsaved changes are lost, on quit included.
 - `core`: a failed save keeps the previous file.
+- `gui`: read-only MLD view. A model that cannot be transformed is explained, and the problem selects the object.
 
 ## v0.0.9 - It. 9: Attributes
 
