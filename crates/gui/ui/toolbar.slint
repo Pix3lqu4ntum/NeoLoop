@@ -138,7 +138,7 @@ export component Ribbon inherits Rectangle {
                 HorizontalLayout {
                     spacing: 2px;
                     ToolButton { label: "Grille"; icon: @image-url("icons/grid.svg"); hint: "Afficher la grille"; active: root.show-grid; hovered-hint <=> root.hint; clicked => { root.show-grid = !root.show-grid; } }
-                    ToolButton { label: "Aimanter"; icon: @image-url("icons/magnet.svg"); hint: "Aligner sur la grille au déplacement"; active: root.snap; hovered-hint <=> root.hint; clicked => { root.snap = !root.snap; } }
+                    ToolButton { label: "Aimanter"; icon: @image-url("icons/magnet.svg"); hint: "Aligner sur la grille à la création et au déplacement"; active: root.snap; hovered-hint <=> root.hint; clicked => { root.snap = !root.snap; } }
                     ToolButton { label: "Types"; icon: @image-url("icons/types.svg"); hint: "Afficher les types de données"; active: root.show-types; hovered-hint <=> root.hint; clicked => { root.show-types = !root.show-types; } }
                 }
             }

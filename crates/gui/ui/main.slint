@@ -15,6 +15,7 @@ export component MainWindow inherits Window {
 
     in property <[EntityView]> entities;
     in-out property <int> selected <=> canvas.selected;
+    in-out property <bool> snap <=> ribbon.snap;
     in property <bool> can-undo;
     in property <bool> can-redo;
     callback create-entity(float, float);

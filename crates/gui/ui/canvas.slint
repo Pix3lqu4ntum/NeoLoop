@@ -1,6 +1,14 @@
 import { Theme } from "theme.slint";
 import { EntityView } from "model.slint";
 
+// The drawn grid, in model units. Snapping lands on its lines.
+global Grid {
+    out property <float> step: 40;
+    public pure function nearest(position: float) -> float {
+        return round(position / self.step) * self.step;
+    }
+}
+
 // Positions are in model units, scaled by `zoom` on screen.
 component EntityCard inherits Rectangle {
     in property <EntityView> entity;
@@ -8,12 +16,12 @@ component EntityCard inherits Rectangle {
     in property <bool> selected;
     in property <bool> show-type;
     in property <bool> snap;
-    in property <float> step;
     callback picked;
     // Called once, at the end of a drag.
     callback dropped(float, float);
 
     // Offset of the drag in progress.
+    property <bool> dragging;
     property <float> drag-x;
     property <float> drag-y;
 
@@ -30,6 +38,18 @@ component EntityCard inherits Rectangle {
     drop-shadow-blur: 10px * zoom;
     drop-shadow-offset-y: 2px * zoom;
     drop-shadow-color: #1c223018;
+
+    // Where the card will land. Declared first to stay under the texts.
+    if root.dragging && root.snap: Rectangle {
+        x: (root.snapped(root.entity.x + root.drag-x) - root.entity.x - root.drag-x) * root.zoom * 1px;
+        y: (root.snapped(root.entity.y + root.drag-y) - root.entity.y - root.drag-y) * root.zoom * 1px;
+        width: root.width;
+        height: root.height;
+        border-radius: root.border-radius;
+        border-width: 2px;
+        border-color: Theme.accent;
+        background: Theme.accent.with-alpha(8%);
+    }
 
     Text {
         x: 12px * root.zoom;
@@ -71,25 +91,38 @@ component EntityCard inherits Rectangle {
     }
 
     pure function snapped(position: float) -> float {
-        return snap ? round(position / step) * step : position;
+        return snap ? Grid.nearest(position) : position;
     }
 
     touch := TouchArea {
         mouse-cursor: self.pressed ? grabbing : grab;
         pointer-event(event) => {
+            if (event.kind == PointerEventKind.cancel) {
+                root.dragging = false;
+                root.drag-x = 0;
+                root.drag-y = 0;
+                return;
+            }
             if (event.button != PointerEventButton.left) { return; }
             if (event.kind == PointerEventKind.down) { root.picked(); }
-            if (event.kind == PointerEventKind.up && (root.drag-x != 0 || root.drag-y != 0)) {
+            if (event.kind == PointerEventKind.up && root.dragging) {
                 let x = root.snapped(root.entity.x + root.drag-x);
                 let y = root.snapped(root.entity.y + root.drag-y);
+                root.dragging = false;
                 root.drag-x = 0;
                 root.drag-y = 0;
                 root.dropped(x, y);
             }
         }
         moved => {
-            root.drag-x += (self.mouse-x - self.pressed-x) / 1px / root.zoom;
-            root.drag-y += (self.mouse-y - self.pressed-y) / 1px / root.zoom;
+            let x = self.mouse-x - self.pressed-x;
+            let y = self.mouse-y - self.pressed-y;
+            // A hand that trembles while clicking is not a drag.
+            if (root.dragging || abs(x / 1px) > 3 || abs(y / 1px) > 3) {
+                root.dragging = true;
+                root.drag-x += x / 1px / root.zoom;
+                root.drag-y += y / 1px / root.zoom;
+            }
         }
     }
 }
@@ -107,8 +140,6 @@ export component Canvas inherits Rectangle {
     in property <bool> show-grid: true;
     in property <bool> show-types: true;
     in property <bool> snap;
-    // Snapping step, in model units: half of the drawn grid.
-    property <float> step: 20;
     property <float> pinch-start;
     // Size of the drawing area, in model units.
     property <float> extent-x: 2400;
@@ -116,6 +147,10 @@ export component Canvas inherits Rectangle {
 
     background: Theme.canvas;
     clip: true;
+
+    pure function placed(position: float) -> float {
+        return snap ? Grid.nearest(position) : position;
+    }
 
     // Zoom while keeping the given point of the content still.
     function zoom-at(target: float, x: length, y: length) {
@@ -150,7 +185,9 @@ export component Canvas inherits Rectangle {
                 clicked => {
                     root.pressed();
                     if (root.tool == 1) {
-                        root.create-entity(self.mouse-x / 1px / root.zoom, self.mouse-y / 1px / root.zoom);
+                        root.create-entity(
+                            root.placed(self.mouse-x / 1px / root.zoom),
+                            root.placed(self.mouse-y / 1px / root.zoom));
                         root.tool = 0;
                     } else {
                         root.selected = -1;
@@ -168,13 +205,13 @@ export component Canvas inherits Rectangle {
             }
 
             for column in root.show-grid ? 60 : 0: Rectangle {
-                x: column * 40px * root.zoom;
+                x: column * Grid.step * 1px * root.zoom;
                 width: 1px;
                 height: view.content-height;
                 background: Theme.grid;
             }
             for row in root.show-grid ? 40 : 0: Rectangle {
-                y: row * 40px * root.zoom;
+                y: row * Grid.step * 1px * root.zoom;
                 height: 1px;
                 width: view.content-width;
                 background: Theme.grid;
@@ -186,7 +223,6 @@ export component Canvas inherits Rectangle {
                 show-type: root.show-types;
                 selected: root.selected == index;
                 snap: root.snap;
-                step: root.step;
                 picked => {
                     root.pressed();
                     root.selected = index;

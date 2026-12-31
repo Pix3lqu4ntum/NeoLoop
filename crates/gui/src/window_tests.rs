@@ -1,0 +1,153 @@
+//! Drives the real window with pointer events, without a display.
+
+use std::{cell::RefCell, rc::Rc};
+
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, LogicalSize, SharedString};
+
+use super::{Controller, MainWindow, View, connect};
+
+struct Headless;
+
+impl Platform for Headless {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+    }
+}
+
+struct App {
+    window: MainWindow,
+    state: Rc<RefCell<(Controller, View)>>,
+    /// Screen position of the model origin, at zoom 1.
+    origin: (f32, f32),
+}
+
+impl App {
+    fn new() -> Self {
+        slint::platform::set_platform(Box::new(Headless)).unwrap();
+        let window = MainWindow::new().unwrap();
+        let state = connect(&window);
+        window.show().unwrap();
+        window.window().set_size(LogicalSize::new(1200.0, 760.0));
+        let mut app = Self {
+            window,
+            state,
+            origin: (0.0, 0.0),
+        };
+        // Found by creating an entity at a known point of the screen.
+        app.create_at(500.0, 400.0);
+        let (x, y) = app.position(0);
+        app.origin = (500.0 - x as f32, 400.0 - y as f32);
+        app.window.invoke_undo();
+        app
+    }
+
+    fn event(&self, event: WindowEvent) {
+        self.window.window().dispatch_event(event);
+    }
+
+    fn press_key(&self, text: impl Into<SharedString>) {
+        let text = text.into();
+        self.event(WindowEvent::KeyPressed { text: text.clone() });
+        self.event(WindowEvent::KeyReleased { text });
+    }
+
+    fn drag(&self, from: (f32, f32), by: (f32, f32)) {
+        let button = PointerEventButton::Left;
+        let at = |part: f32| LogicalPosition::new(from.0 + by.0 * part, from.1 + by.1 * part);
+        self.event(WindowEvent::PointerMoved { position: at(0.0) });
+        self.event(WindowEvent::PointerPressed {
+            position: at(0.0),
+            button,
+        });
+        for step in 1..=4 {
+            self.event(WindowEvent::PointerMoved {
+                position: at(step as f32 / 4.0),
+            });
+        }
+        self.event(WindowEvent::PointerReleased {
+            position: at(1.0),
+            button,
+        });
+    }
+
+    fn create_at(&self, x: f32, y: f32) {
+        self.press_key("e");
+        self.drag((x, y), (0.0, 0.0));
+    }
+
+    /// A point inside the card of an entity, near its corner.
+    fn handle(&self, index: usize) -> (f32, f32) {
+        let (x, y) = self.position(index);
+        (
+            self.origin.0 + x as f32 + 15.0,
+            self.origin.1 + y as f32 + 15.0,
+        )
+    }
+
+    fn position(&self, index: usize) -> (i32, i32) {
+        let position = self.state.borrow().0.entities()[index].position;
+        (position.x, position.y)
+    }
+}
+
+#[test]
+fn without_the_magnet_a_card_is_dropped_where_it_is_dragged() {
+    let app = App::new();
+    app.create_at(app.origin.0 + 103.0, app.origin.1 + 57.0);
+    assert_eq!(app.position(0), (103, 57));
+
+    app.drag(app.handle(0), (30.0, 10.0));
+    assert_eq!(app.position(0), (133, 67));
+}
+
+#[test]
+fn the_magnet_puts_new_and_dragged_cards_on_the_grid_lines() {
+    let app = App::new();
+    app.window.set_snap(true);
+    app.create_at(app.origin.0 + 103.0, app.origin.1 + 57.0);
+    assert_eq!(app.position(0), (120, 40));
+
+    app.drag(app.handle(0), (47.0, 33.0));
+    assert_eq!(app.position(0), (160, 80));
+}
+
+#[test]
+fn a_click_that_trembles_moves_nothing() {
+    let app = App::new();
+    app.create_at(app.origin.0 + 103.0, app.origin.1 + 57.0);
+    app.window.set_snap(true);
+
+    app.drag(app.handle(0), (2.0, -2.0));
+
+    assert_eq!(app.position(0), (103, 57));
+}
+
+#[test]
+fn the_magnet_follows_the_grid_when_zoomed() {
+    let app = App::new();
+    app.window.set_snap(true);
+    app.create_at(app.origin.0 + 400.0, app.origin.1 + 280.0);
+    app.event(WindowEvent::KeyPressed {
+        text: Key::Control.into(),
+    });
+    app.press_key("+");
+    app.event(WindowEvent::KeyReleased {
+        text: Key::Control.into(),
+    });
+
+    // Zooming scrolls the canvas: find the new origin the same way.
+    app.window.set_snap(false);
+    app.create_at(700.0, 600.0);
+    let (x, y) = app.position(1);
+    let origin = (700.0 - x as f32 * 1.2, 600.0 - y as f32 * 1.2);
+    app.window.set_snap(true);
+    app.drag(
+        (origin.0 + 400.0 * 1.2 + 15.0, origin.1 + 280.0 * 1.2 + 15.0),
+        (50.0, 40.0),
+    );
+
+    // 50 and 40 pixels are about 42 and 33 model units.
+    assert_eq!(app.position(0), (440, 320));
+}

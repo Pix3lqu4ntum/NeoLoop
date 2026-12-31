@@ -102,8 +102,8 @@ fn string_model<const N: usize>(values: [String; N]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(values.map(SharedString::from).to_vec()))
 }
 
-fn main() -> Result<(), slint::PlatformError> {
-    let window = MainWindow::new()?;
+/// Makes the window act on a new model.
+fn connect(window: &MainWindow) -> Rc<RefCell<(Controller, View)>> {
     let state = Rc::new(RefCell::new((Controller::default(), View::default())));
     window.set_entities(ModelRc::from(state.borrow().1.rows.clone()));
     window.set_attributes(ModelRc::from(state.borrow().1.attributes.clone()));
@@ -171,5 +171,14 @@ fn main() -> Result<(), slint::PlatformError> {
             .draft_parameter(index, parameter, &text)
     });
 
+    state
+}
+
+fn main() -> Result<(), slint::PlatformError> {
+    let window = MainWindow::new()?;
+    connect(&window);
     window.run()
 }
+
+#[cfg(test)]
+mod window_tests;
