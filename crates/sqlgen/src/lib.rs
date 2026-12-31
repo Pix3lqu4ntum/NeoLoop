@@ -76,8 +76,14 @@ fn create_table(table: &Table, dialect: &impl Dialect) -> String {
         "PRIMARY KEY ({})",
         list(&table.primary_key, dialect)
     ));
+    for key in &table.alternate_keys {
+        lines.push(format!("UNIQUE ({})", list(key, dialect)));
+    }
     for key in &table.foreign_keys {
-        if key.unique && key.columns != table.primary_key {
+        if key.unique
+            && key.columns != table.primary_key
+            && !table.alternate_keys.contains(&key.columns)
+        {
             lines.push(format!("UNIQUE ({})", list(&key.columns, dialect)));
         }
     }

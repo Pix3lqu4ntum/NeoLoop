@@ -11,6 +11,8 @@ export struct ColumnView {
 export struct TableView {
     name: string,
     columns: [ColumnView],
+    // One line per set of columns that is unique beside the primary key.
+    alternate-keys: [string],
 }
 
 // What the MLD and SQL views show, filled by the application.
@@ -123,6 +125,11 @@ component TableCard inherits Rectangle {
                 font-size: Theme.font-small;
                 color: Theme.muted;
             }
+        }
+        for key in root.table.alternate-keys: Text {
+            text: key;
+            font-size: Theme.font-small;
+            color: Theme.muted;
         }
     }
 }

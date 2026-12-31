@@ -79,6 +79,44 @@ fn keys_and_constraints() {
     insta::assert_snapshot!(sql(&model));
 }
 
+/// The example of spec 0002, with two legs that determine all the others.
+#[test]
+fn a_ternary_association() {
+    use Cardinality::{OneMany, OneOne, ZeroMany, ZeroOne};
+
+    let mut model = Model::new();
+    for (name, max_one) in [("Ternary", [false, false]), ("Keyed", [true, true])] {
+        let entities: Vec<_> = ["A", "B", "C"]
+            .map(|letter| entity(&mut model, &format!("{letter} {name}")))
+            .into();
+        let cardinalities = [
+            if max_one[0] { ZeroOne } else { OneMany },
+            if max_one[1] { OneOne } else { ZeroMany },
+            ZeroMany,
+        ];
+        model.add_association(Association {
+            name: name.into(),
+            logic_name: String::new(),
+            attributes: vec![],
+            legs: entities
+                .into_iter()
+                .zip(cardinalities)
+                .map(|(entity_id, cardinality)| Leg {
+                    entity_id,
+                    cardinality,
+                    role: None,
+                    forced_pk_side: None,
+                })
+                .collect(),
+            comment: String::new(),
+            position: Default::default(),
+            identification: None,
+        });
+    }
+
+    insta::assert_snapshot!(sql(&model));
+}
+
 #[test]
 fn column_types() {
     let mut model = Model::new();

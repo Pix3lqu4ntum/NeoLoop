@@ -71,18 +71,14 @@ fn add_foreign_key(
     Ok(columns)
 }
 
-/// A many-to-many association becomes a table keyed by both foreign keys.
-pub(crate) fn junction_table(
+/// A many-to-many association, or one of three legs or more, becomes a table
+/// with one foreign key per leg.
+pub(crate) fn association_table(
     model: &Model,
     association: &Association,
     entities: &EntityTables,
 ) -> Result<Table, TransformError> {
-    let [left, right] = association.legs.as_slice() else {
-        return Err(TransformError::UnsupportedAssociation(
-            association.name.clone(),
-        ));
-    };
-    if !is_many(&left.cardinality) || !is_many(&right.cardinality) {
+    if association.legs.len() < 2 {
         return Err(TransformError::UnsupportedAssociation(
             association.name.clone(),
         ));
@@ -92,13 +88,23 @@ pub(crate) fn junction_table(
         name: logical_name(&association.logic_name, &association.name),
         columns: Vec::new(),
         primary_key: Vec::new(),
+        alternate_keys: Vec::new(),
         foreign_keys: Vec::new(),
     };
-    for leg in [left, right] {
+    // The columns of each leg that determines all the others.
+    let mut candidates = Vec::new();
+    for leg in &association.legs {
         let target = entities.of(leg, association)?;
-        add_foreign_key(&mut table, target, leg.role.as_deref(), false, false)?;
+        let columns = add_foreign_key(&mut table, target, leg.role.as_deref(), false, false)?;
+        if !is_many(&leg.cardinality) {
+            candidates.push(columns);
+        }
     }
-    table.primary_key = table.columns.iter().map(|c| c.name.clone()).collect();
+    if candidates.is_empty() {
+        candidates.push(table.columns.iter().map(|c| c.name.clone()).collect());
+    }
+    table.primary_key = candidates.remove(0);
+    table.alternate_keys = candidates;
     for column in attribute_columns(model, &association.attributes) {
         push_column(&mut table, column)?;
     }
@@ -167,7 +173,11 @@ pub(crate) fn identify(
             ));
         };
         let association = pending.remove(ready);
-        let [left, right] = binary(association)?;
+        let Ok([left, right]) = binary(association) else {
+            return Err(TransformError::InvalidIdentification(
+                association.name.clone(),
+            ));
+        };
         let (dependent, owner) = if Some(left.entity_id) == weak(association) {
             (left, right)
         } else {

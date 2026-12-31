@@ -154,6 +154,7 @@ pub fn mld(mld: &Mld) -> Value {
                 "name": table.name,
                 "columns": columns,
                 "primary_key": table.primary_key,
+                "alternate_keys": table.alternate_keys,
                 "foreign_keys": foreign_keys,
             })
         })
