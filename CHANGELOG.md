@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `gui`: saving a file that another program changed or deleted since it was opened or last saved now asks first: overwrite, save as or cancel. Before, those changes were lost without a word.
 - `gui`: "Organiser", in the "Disposition" tab, lays the whole diagram out without overlapping cards, as one step that can be undone. Cards glide to their new place.
 - `gui`: the drawing area grows with the diagram.
 - `layout`: force-directed layout of a model, independent of the GUI.

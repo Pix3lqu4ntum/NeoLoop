@@ -115,6 +115,7 @@ Three legs or more: not in 0.1, as the MLD rules reject them.
 - Extension `.neoloop.json`.
 - The title shows the file name, with a mark when there are unsaved changes.
 - New, Open and Quit ask before discarding unsaved changes.
+- Saving over a file that another program changed or deleted since it was opened or last saved asks first: overwrite, save as or cancel.
 - A file that cannot be read shows the reason and leaves the current model.
 
 ## 4. MLD and SQL

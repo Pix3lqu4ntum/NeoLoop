@@ -128,6 +128,25 @@ impl Model {
     }
 }
 
+/// What became of a file since it was last read or written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileState {
+    Unchanged,
+    Changed,
+    Deleted,
+}
+
+/// Compare the file with the content it then had, to tell whether writing it
+/// would discard what something else did.
+pub fn file_state(path: &Path, seen: &[u8]) -> io::Result<FileState> {
+    match fs::read(path) {
+        Ok(content) if content == seen => Ok(FileState::Unchanged),
+        Ok(_) => Ok(FileState::Changed),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(FileState::Deleted),
+        Err(error) => Err(error),
+    }
+}
+
 /// Write a temporary file next to the target, then rename it over the target,
 /// so that a failure keeps the previous content.
 pub fn replace_file(path: &Path, content: &[u8]) -> io::Result<()> {

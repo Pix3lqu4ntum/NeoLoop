@@ -9,6 +9,7 @@ use std::{
     rc::Rc,
 };
 
+use neoloop_core::Model;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalSize, Model as _, SharedString};
@@ -176,6 +177,82 @@ fn undoing_back_to_the_saved_state_removes_the_mark() {
     app.window.invoke_undo();
     app.create();
     assert!(app.window.get_modified());
+}
+
+#[test]
+fn a_file_changed_by_another_program_is_not_overwritten_without_asking() {
+    let directory = Directory::new("changed");
+    let path = directory.file("a.neoloop.json");
+    let app = App::new();
+    app.create();
+    app.will_pick(Some(path.clone()));
+    app.window.invoke_save_document();
+    let other = fs::read_to_string(&path).unwrap() + " ";
+    fs::write(&path, &other).unwrap();
+
+    app.create();
+    app.window.invoke_save_document();
+
+    assert_eq!(fs::read_to_string(&path).unwrap(), other);
+    assert_eq!(app.choices().len(), 3);
+    assert!(app.window.get_modified());
+}
+
+#[test]
+fn overwriting_save_as_or_cancel_is_chosen_for_a_changed_file() {
+    let directory = Directory::new("choices");
+    let path = directory.file("a.neoloop.json");
+    let app = App::new();
+    app.create();
+    app.will_pick(Some(path.clone()));
+    app.window.invoke_save_document();
+
+    fs::write(&path, "other").unwrap();
+    app.window.invoke_save_document();
+    app.window.invoke_answer_prompt(2);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "other");
+
+    // Picking the same file in "save as" asks again.
+    app.window.invoke_save_document();
+    app.will_pick(Some(path.clone()));
+    app.window.invoke_answer_prompt(1);
+    assert_eq!(app.choices().len(), 3);
+    app.will_pick(Some(directory.file("b.neoloop.json")));
+    app.window.invoke_answer_prompt(1);
+    assert_eq!(fs::read_to_string(&path).unwrap(), "other");
+    assert_eq!(app.window.get_document_title(), "b.neoloop.json");
+
+    let path = directory.file("b.neoloop.json");
+    fs::write(&path, "other").unwrap();
+    app.window.invoke_save_document();
+    app.window.invoke_answer_prompt(0);
+    assert!(Model::load(&path).is_ok());
+    app.window.invoke_save_document();
+    assert!(app.choices().is_empty());
+}
+
+#[test]
+fn a_deleted_file_is_not_recreated_without_asking_even_on_quit() {
+    let directory = Directory::new("deleted");
+    let path = directory.file("a.neoloop.json");
+    let app = App::new();
+    app.create();
+    app.will_pick(Some(path.clone()));
+    app.window.invoke_save_document();
+    app.will_pick(Some(path.clone()));
+    app.window.invoke_open_document();
+    app.create();
+    fs::remove_file(&path).unwrap();
+
+    app.window.invoke_quit();
+    app.window.invoke_answer_prompt(0);
+    assert!(!path.exists());
+    assert!(app.visible());
+    assert_eq!(app.choices().len(), 3);
+
+    app.window.invoke_answer_prompt(0);
+    assert!(path.exists());
+    assert!(!app.visible());
 }
 
 #[test]
