@@ -1,5 +1,7 @@
 use crate::{AttributeId, EntityId};
+use serde::{Deserialize, Serialize};
 
+#[derive(Serialize, Deserialize)]
 pub struct Association {
     pub name: String,
     pub logic_name: String,
@@ -12,10 +14,12 @@ pub struct Association {
     pub identification: Option<Identification>,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Identification {
     pub weak_entity: EntityId,
 }
 
+#[derive(Serialize, Deserialize)]
 pub struct Leg {
     pub entity_id: EntityId,
     pub cardinality: Cardinality,
@@ -27,6 +31,7 @@ pub struct Leg {
 
 /// The four standard Merise cardinalities carried by each end of an
 /// association: (0,1), (1,1), (0,n) and (1,n).
+#[derive(Serialize, Deserialize)]
 pub enum Cardinality {
     ZeroOne,
     OneOne,
