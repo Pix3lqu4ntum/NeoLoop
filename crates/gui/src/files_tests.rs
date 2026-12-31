@@ -11,7 +11,7 @@ use std::{
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
-use slint::{ComponentHandle, Model as _, SharedString};
+use slint::{ComponentHandle, LogicalSize, Model as _, SharedString};
 
 use super::files::{Dialogs, Files, Picked, connect as connect_files};
 use super::{Controller, MainWindow, View, connect};
@@ -318,4 +318,29 @@ fn completing_the_extension_does_not_overwrite_without_asking() {
     app.window.invoke_save_document_as();
     app.window.invoke_answer_prompt(0);
     assert!(fs::read_to_string(&existing).unwrap().contains("version"));
+}
+
+#[test]
+fn the_shortcuts_work_while_a_name_is_being_typed() {
+    let directory = Directory::new("typing");
+    let app = App::new();
+    app.window
+        .window()
+        .set_size(LogicalSize::new(1200.0, 760.0));
+    app.create();
+    // The name of a new attribute takes the focus, selected.
+    app.window.invoke_add_attribute();
+    slint::platform::update_timers_and_animations();
+    app.will_pick(Some(directory.file("a.neoloop.json")));
+    for letter in ["i", "d"] {
+        app.window.window().dispatch_event(WindowEvent::KeyPressed {
+            text: letter.into(),
+        });
+    }
+
+    app.shortcut("s");
+
+    let saved = fs::read_to_string(directory.file("a.neoloop.json")).unwrap();
+    assert!(saved.contains(r#""conceptual_name": "id""#), "{saved}");
+    assert!(!app.window.get_modified());
 }
