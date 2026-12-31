@@ -220,6 +220,7 @@ mod tests {
             attributes: vec![],
             legs: vec![],
             comment: String::new(),
+            position: Default::default(),
             identification: None,
         });
 
@@ -245,6 +246,7 @@ mod tests {
             attributes: vec![],
             legs,
             comment: String::new(),
+            position: Default::default(),
             identification: None,
         });
     }
@@ -407,6 +409,7 @@ mod tests {
                 leg(owner, Cardinality::ZeroMany, None),
             ],
             comment: String::new(),
+            position: Default::default(),
             identification: Some(Identification { weak_entity: weak }),
         });
     }
