@@ -58,41 +58,58 @@ slint::slint! {
 
         property <float> zoom: 1;
 
+        property <float> pinch-start;
+
+        // Zoom while keeping the given point of the content still.
+        function zoom-at(target: float, x: length, y: length) {
+            let next = clamp(target, 0.25, 4);
+            let factor = next / self.zoom;
+            view.content-x -= x * (factor - 1);
+            view.content-y -= y * (factor - 1);
+            self.zoom = next;
+        }
+
         view := Flickable {
             // Dragging belongs to the cards. Wheel and trackpad still pan.
             mouse-drag-pan-enabled: false;
             content-width: 2000px * root.zoom;
             content-height: 1500px * root.zoom;
 
-            TouchArea {
-                scroll-event(event) => {
-                    // Control is Cmd on macOS.
-                    if (!event.modifiers.control || event.delta-y == 0px) {
-                        return reject;
-                    }
-                    let next = clamp(root.zoom * (event.delta-y > 0px ? 1.05 : 1 / 1.05), 0.25, 4);
-                    let factor = next / root.zoom;
-                    // Keep the point under the pointer still.
-                    view.content-x -= self.mouse-x * (factor - 1);
-                    view.content-y -= self.mouse-y * (factor - 1);
-                    root.zoom = next;
-                    return accept;
+            // Pinch on a macOS trackpad or a touchscreen. It wraps the cards
+            // so that the gesture also works over them.
+            ScaleRotateGestureHandler {
+                width: view.content-width;
+                height: view.content-height;
+                started => { root.pinch-start = root.zoom; }
+                updated => {
+                    root.zoom-at(root.pinch-start * self.scale, self.center.x, self.center.y);
                 }
+
+                TouchArea {
+                    scroll-event(event) => {
+                        // Control is Cmd on macOS.
+                        if (!event.modifiers.control || event.delta-y == 0px) {
+                            return reject;
+                        }
+                        root.zoom-at(root.zoom * (event.delta-y > 0px ? 1.05 : 1 / 1.05), self.mouse-x, self.mouse-y);
+                        return accept;
+                    }
+                }
+
+                Link { width: view.content-width; height: view.content-height; zoom: root.zoom; from-x: a.model-x; from-y: a.model-y; to-x: b.model-x; to-y: b.model-y; }
+                Link { width: view.content-width; height: view.content-height; zoom: root.zoom; from-x: b.model-x; from-y: b.model-y; to-x: c.model-x; to-y: c.model-y; }
+
+                a := Card { zoom: root.zoom; title: "Client"; model-x: 80; model-y: 120; }
+                b := Card { zoom: root.zoom; title: "Order"; model-x: 420; model-y: 280; }
+                c := Card { zoom: root.zoom; title: "Product"; model-x: 720; model-y: 120; }
             }
-
-            Link { width: view.content-width; height: view.content-height; zoom: root.zoom; from-x: a.model-x; from-y: a.model-y; to-x: b.model-x; to-y: b.model-y; }
-            Link { width: view.content-width; height: view.content-height; zoom: root.zoom; from-x: b.model-x; from-y: b.model-y; to-x: c.model-x; to-y: c.model-y; }
-
-            a := Card { zoom: root.zoom; title: "Client"; model-x: 80; model-y: 120; }
-            b := Card { zoom: root.zoom; title: "Order"; model-x: 420; model-y: 280; }
-            c := Card { zoom: root.zoom; title: "Product"; model-x: 720; model-y: 120; }
         }
 
         Text {
             x: 12px;
             y: parent.height - 28px;
             color: #5b6475;
-            text: "Drag a card. Scroll to pan, Cmd/Ctrl + scroll to zoom (" + round(root.zoom * 100) + " %).";
+            text: "Drag a card. Scroll to pan, pinch or Cmd/Ctrl + scroll to zoom (" + round(root.zoom * 100) + " %).";
         }
     }
 }
