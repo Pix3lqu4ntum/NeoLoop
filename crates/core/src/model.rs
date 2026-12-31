@@ -83,11 +83,17 @@ impl Model {
         }
     }
 
-    /// Remove an attribute, detaching it from its owning entity's list.
+    /// Remove an attribute, detaching it from the entity or association that
+    /// lists it.
     pub fn remove_attribute(&mut self, id: AttributeId) -> Option<Attribute> {
         let attribute = self.attributes.remove(id)?;
         for entity in self.entities.values_mut() {
             entity.attributes.retain(|attribute_id| *attribute_id != id);
+        }
+        for association in self.associations.values_mut() {
+            association
+                .attributes
+                .retain(|attribute_id| *attribute_id != id);
         }
         Some(attribute)
     }
@@ -329,5 +335,20 @@ mod tests {
         assert_eq!(loaded.associations[assoc].legs[0].entity_id, order);
         assert_eq!(loaded.associations[assoc].legs[1].entity_id, product);
         assert!(loaded.entities.get(removed).is_none());
+    }
+
+    #[test]
+    fn removing_an_attribute_detaches_it_from_associations() {
+        let mut model = Model::new();
+        let a = model.add_entity("Order");
+        let b = model.add_entity("Product");
+        let attr = model.attributes.insert(sample_attribute("quantity"));
+        let mut association = binary_association("Contains", a, b);
+        association.attributes.push(attr);
+        let assoc = model.add_association(association);
+
+        model.remove_attribute(attr);
+
+        assert!(model.associations[assoc].attributes.is_empty());
     }
 }
