@@ -3,7 +3,7 @@ use slotmap::SlotMap;
 
 use crate::{Association, AssociationId, Attribute, AttributeId, Entity, EntityId};
 
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Model {
     pub entities: SlotMap<EntityId, Entity>,
     pub attributes: SlotMap<AttributeId, Attribute>,
@@ -110,6 +110,18 @@ impl Model {
         self.associations.remove(id)
     }
 }
+
+/// `SlotMap` has no `PartialEq`: two models are equal when they hold the same
+/// objects under the same IDs.
+impl PartialEq for Model {
+    fn eq(&self, other: &Self) -> bool {
+        self.entities.iter().eq(other.entities.iter())
+            && self.attributes.iter().eq(other.attributes.iter())
+            && self.associations.iter().eq(other.associations.iter())
+    }
+}
+
+impl Eq for Model {}
 
 impl Default for Model {
     fn default() -> Self {
