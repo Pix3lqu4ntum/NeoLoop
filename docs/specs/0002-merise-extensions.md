@@ -1,6 +1,6 @@
 # Merise extensions: n-ary associations, CIF and inheritance
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-31
 - Covers: PLAN.md Phase D, items "Associations réflexives et n-aires",
   "Héritage/spécialisation + contraintes" and "CIF"
@@ -333,7 +333,7 @@ Keys and foreign keys are declarative. `X`, `T` and `XT` are not: they span
 several tables, and PostgreSQL has no `CREATE ASSERTION`.
 
 Looping does not change its script according to these constraints: the user
-writes the code, in a field provided for it [8][9]. We propose to **generate it**
+writes the code, in a field provided for it [8][9]. It is therefore **generated**
 (decision 10), since a script that silently drops a stated rule is not faithful
 to the MCD.
 
@@ -416,7 +416,8 @@ superseding 0003 for the new conversion rules.
 
 ## Proposed tickets
 
-In this order, each usable on its own.
+In this order, each usable on its own. Release 0.2 is tickets 1 to 5, release
+0.3 is tickets 6 to 9, and each release ends with ticket 10.
 
 1. `core` and `gui`: add and remove legs, rules and warnings of n-ary
    associations, identification limited to two legs
@@ -462,10 +463,12 @@ Looping itself.
 8. [Looping forum, constraints from MCD to SQL](https://www.developpez.net/forums/d2176008/general-developpement/alm/outils/looping/contraintes-d-inclusion-mcd-code-sql/)
 9. [Forum, exclusivity on inheritance](https://www.developpez.net/forums/d2164385/general-developpement/alm/modelisation/schema/contrainte-exclusivite-heritage/)
 
-## Decisions to take
+## Decisions
 
-| # | Question | Recommendation | Why |
-|---|----------|----------------|-----|
+All taken on 2026-12-31.
+
+| # | Question | Decision | Why |
+|---|----------|----------|-----|
 | 1 | A `0,1` or `1,1` leg on an association of three legs or more: forbid it, or only warn? | Warn | A diagram in progress stays editable; the script still keeps the rule |
 | 2 | CIF: only "complete" ones (all the other legs determine the target), or also partial and multi-target ones as Looping allows? | Complete only | Strict Merise: a partial CIF means the association should be split |
 | 3 | CIF drawing: textbook circle, or Looping's compact arrow on the leg? | Circle | It is what students see in class. The arrow can come later, the data is the same |
@@ -474,6 +477,6 @@ Looping itself.
 | 6 | How to write partition: `XT`, `+` or `P`? | `XT` | The most explicit, and used by the Merise sources |
 | 7 | Making an entity a child when it has an identifier: convert it automatically, or refuse? | Convert, with a message | Every new entity has an identifier, so refusing would block the normal case |
 | 8 | Allow a child with two parents? | No | Which key it would take is undefined; no source gave a rule |
-| 9 | Inheritance to tables: one conversion, or let the user choose among three? | One (by reference) now | It is correct for all constraints; the others can be added without changing files |
-| 10 | `X`, `T`, `XT` in SQL: generate triggers, write a comment only, or leave it to the user as Looping does? | Generate triggers | The script then enforces what the diagram says. Cost: longer script, PL/pgSQL only |
-| 11 | Delivery: one release with everything, or n-ary and CIF first, inheritance next? | Two releases | Tickets 1 to 5 are useful alone and do not depend on inheritance |
+| 9 | Inheritance to tables: one conversion, or let the user choose among three? | By reference only | It is correct for all constraints; the others can be added without changing files |
+| 10 | `X`, `T`, `XT` in SQL: generate triggers, write a comment only, or leave it to the user as Looping does? | Generate PostgreSQL triggers | The script then enforces what the diagram says. Cost: longer script, PL/pgSQL only |
+| 11 | Delivery: one release with everything, or n-ary and CIF first, inheritance next? | Two releases: n-ary and CIF in 0.2, inheritance in 0.3 | Tickets 1 to 5 are useful alone and do not depend on inheritance |
