@@ -1,6 +1,6 @@
 # Release 0.1: from a blank canvas to a SQL script
 
-- Status: draft, to be reviewed
+- Status: accepted
 - Date: 2026-12-31
 - Covers: PLAN.md It. 8 (end), It. 9 and It. 10
 
@@ -159,8 +159,4 @@ Each one is usable on its own, in this order.
 | Attributes by default | Nullable, except identifiers |
 | Attribute names | Unique in the whole model (Merise data dictionary) |
 | Ready-made downloads | macOS, Windows and Linux |
-
-## Open question
-
-Should names and attributes be editable directly on the card (double-click), or
-only in the properties panel? Proposal: panel only in 0.1, card editing after.
+| Editing names and attributes | In the properties panel only, not on the card |
